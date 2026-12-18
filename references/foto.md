@@ -63,3 +63,34 @@ Añade `--skin-photo referencia.json` para transferir también el pigmento. El a
 El generador normaliza seis medidas por la separación de los iris y busca una aproximación en proyección frontal ortográfica. Prueba puntos de la cabeza con las mismas deformaciones que usa la malla. Ajusta tamaño ocular, descenso de párpados, ancho y altura nasal, ancho y altura de la boca y longitud del tercio medio. El cambio máximo por ejecución es de 0.055 por control, excepto los párpados, que pueden variar 0.10. Los límites del catálogo siguen vigentes. Si fijas un control en la línea de comandos, por ejemplo `--eye-size 1.0`, queda bloqueado.
 
 El campo `face_fit.changed` del informe enumera los controles modificados. Si la boca está abierta o es muy ancha, `expression_guard` limita el ajuste al tamaño ocular y a la nariz. Es una heurística y puede activarse también en una boca naturalmente ancha. Conserva la forma de la mandíbula y el mentón. Revisa el resultado con expresiones y en tres cuartos. Una sola foto no determina la profundidad de la cara, y la perspectiva de una selfie puede sesgar las medidas.
+
+## Ajustar la profundidad con dos o tres fotografías
+
+Usa la misma persona de frente y girada hacia uno o ambos lados, con la boca cerrada, expresión neutra y la cámara a la altura de los ojos. Mantén la distancia y la focal. Evita selfies cercanas y cambios de inclinación. El giro se indica a mano, entre 20 y 45 grados. Es positivo si la nariz apunta a la derecha de la imagen. Comprueba la orientación en la foto guardada, especialmente con cámaras frontales. No uses dos copias reflejadas de una foto.
+
+Regenera el JSON frontal con el detector actualizado. Los JSON anteriores siguen funcionando con el ajuste frontal. Ejemplo con dos giros de 35 grados y el entorno del detector preparado antes.
+
+```bash
+detector=.venv-foto/bin/python
+"$detector" scripts/detect_face.py frente.jpg --out frente.json
+"$detector" scripts/detect_face.py izquierda.jpg --yaw -35 --out izq.json
+"$detector" scripts/detect_face.py derecha.jpg --yaw 35 --out der.json
+python -B scripts/create.py --preset ana --face-rig basic --fit-face frente.json --fit-views izq.json der.json --triangles 40000 --demo --out multi
+```
+
+Para una sola vista oblicua omite el segundo JSON lateral. Se normalizan la escala y la rotación en el plano con las comisuras de los ojos. Al restar la posición frontal, el desplazamiento horizontal relativo a la raíz nasal permite estimar profundidad bajo perspectiva débil. Se ponderan los dos lados por el cuadrado de la tangente del giro. Los controles `bridge_curve`, `tip_depth`, `mouth_depth` y `chin_depth` pueden variar hasta 0.075 por ejecución dentro de sus límites. Los valores explícitos de la línea de comandos quedan bloqueados. Las señales de mentón menores o iguales al 4 % de la distancia entre centros oculares se descartan. Consulta `face_fit.depth` en el informe.
+
+### Calibración opcional del detector
+
+Primero genera un control con la misma receta, presupuesto y ajuste frontal. Renderiza ese GLB desde los mismos ángulos y pasa las imágenes por el mismo detector. Usa un directorio de calibración nuevo.
+
+```bash
+python -B scripts/create.py --preset ana --face-rig basic --fit-face frente.json --triangles 40000 --demo --out base
+blender -b --python-exit-code 1 -P scripts/render_views.py -- base/Ana-40000.glb --out control --yaw -35 35
+for giro in 0 -35 35; do
+  "$detector" scripts/detect_face.py "control/vista-$giro.png" --yaw "$giro" --out "control/$giro.json"
+done
+python -B scripts/create.py --preset ana --face-rig basic --fit-face frente.json --fit-views izq.json der.json --calibrate-views control/0.json control/-35.json control/35.json --triangles 40000 --demo --out calibrado
+```
+
+La calibración usa la diferencia entre las medidas de la referencia y del control. El primer JSON de control siempre es frontal y el resto sigue el orden de los giros de entrada. No uses un control de otra persona o receta. El método no estima cámaras automáticamente ni reconstruye orejas, nuca o pelo. La textura de `--skin-photo` sigue usando solo la foto frontal. Si solo hay una toma frontal, usa `--fit-face` sin vistas adicionales.

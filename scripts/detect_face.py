@@ -27,32 +27,41 @@ def detect(im):
     return np.array([(p.x*im.width,p.y*im.height) for p in faces[0].landmark])
 
 
-def reference(points, size):
+def reference(points, size, yaw=0.):
     p = np.asarray(points, float)
     if p.shape != (478,2) or not np.isfinite(p).all():
         raise ValueError('Detección facial incompleta')
     eyes = p[[468,473]]
     nose = p[2]
     mouth = p[[13,14]].mean(axis=0)
-    validate_points(np.vstack((eyes,nose,mouth)), size)
+    if yaw == 0:
+        validate_points(np.vstack((eyes,nose,mouth)), size)
+    elif not 20 <= abs(yaw) <= 45:
+        raise ValueError('Usa 0 para frente o un giro de 20 a 45 grados')
+    # Midline points remain visible on either side. Keep them in image space.
+    profile = p[[168,195,4,13,199]]
+    if (profile < 0).any() or (profile >= size).any():
+        raise ValueError('Encuadra el rostro completo')
     # Keep only pairs needed for frontal proportions. Never save the whole mesh.
     pairs = {'eye_left':[33,133], 'eye_right':[362,263], 'nose_wings':[98,327],
              'lip_corners':[61,291], 'lip_gap':[13,14],
              'lid_left':[159,145], 'lid_right':[386,374]}
-    return dict(eyes=eyes.tolist(), nose=nose.tolist(), mouth=mouth.tolist(),
+    return dict(yaw=yaw, profile=profile.tolist(), eyes=eyes.tolist(), nose=nose.tolist(), mouth=mouth.tolist(),
                 features={k:p[v].tolist() for k,v in pairs.items()})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
+    parser.add_argument('--yaw',type=float,default=0.,
+                        help='Giro en grados, positivo si la nariz apunta a la derecha de la imagen')
     parser.add_argument('--mask',type=Path)
     parser.add_argument('--out',required=True,type=Path)
     args = parser.parse_args()
     try:
         with Image.open(args.image) as src:
             im = ImageOps.exif_transpose(src)
-        cfg = reference(detect(im), im.size)
+        cfg = reference(detect(im), im.size, args.yaw)
         cfg['image'] = os.path.relpath(args.image.resolve(), args.out.parent.resolve())
         if args.mask:
             with Image.open(args.mask) as mask:
