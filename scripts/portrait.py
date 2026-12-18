@@ -56,6 +56,19 @@ def pigment(material, co, base, eye, mouth, seed):
     return np.clip(rgb, 0, 1)
 
 
+def iris_color(key, co, eye, base, seed):
+    """Shade all concentric rings from the chosen iris, including the collarette."""
+    x = abs(co[:,0])-eye[0]
+    z = co[:,2]-eye[2]
+    theta = np.arctan2(z,x)
+    radius = np.hypot(z,x)/eye[0]
+    streak = (.19*np.sin(17*theta+seed+15*radius)
+              +.13*np.sin(31*theta-seed)+.09*np.sin(9*theta+seed))
+    gain = {'Limbo': .30, 'Avellana': 1., 'Miel': 1.26}[key]
+    tint = np.array([1.1,1.,.87]) if key == 'Miel' else np.ones(3)
+    return np.clip(np.array(base[:3])*tint*gain*(1+streak)[:,None],0.,1.)
+
+
 def paint(parts, seed, natural=False):
     """Use COLOR_0 as the base color in both glTF and Cycles. Leave other body parts alone."""
     if natural:
@@ -65,6 +78,8 @@ def paint(parts, seed, natural=False):
     iris = points(face['Avellana'].data)
     right = iris[iris[:, 0] > 0]
     eye = .5*(right.min(0)+right.max(0))
+    iris_base = face['Avellana'].data.materials[0].node_tree.nodes.get(
+        'Principled BSDF').inputs['Base Color'].default_value[:3]
     mouth = np.median(points(face['Labio'].data)[:, 2])
     for ob, section, key in parts:
         if section[:2] not in ('01', '02', '03') or key not in HAIR | LIPS | EYES | {'Piel'}:
@@ -83,12 +98,14 @@ def paint(parts, seed, natural=False):
         if natural and key in LIPS:
             rgb = rgb*np.array([1.12,1.32,1.24])
         if natural and key in EYES:
+            if key != 'Esclerótica':
+                rgb = iris_color(key, points(mesh), eye, iris_base, seed)
             z = (points(mesh)[:, 2]-eye[2])/eye[0]
             # Upper eyelid occlusion and a lighter crescent at the foot of the iris.
             shade = np.clip((z+.027)/.185, 0, 1)
             rgb *= (1-.67*shade)[:,None]
             # A white sclera in open shade is noticeably darker than a catchlight.
-            rgb *= .44 if key == 'Esclerótica' else .71
+            rgb *= .38 if key == 'Esclerótica' else .91
         attr = mesh.color_attributes.new(name='Tono', type='FLOAT_COLOR', domain='POINT')
         rgba = np.ones((len(rgb), 4), np.float32)
         rgba[:, :3] = rgb
