@@ -130,6 +130,7 @@ def main():
   elif key=='detail':ap.add_argument('--detail',choices=LEVELS)
   elif key=='triangles':ap.add_argument('--triangles',type=int,nargs='+')
   else:ap.add_argument('--'+key,type=type(value))
+ ap.add_argument('--fit-face',type=Path,help='Ajustar proporciones desde el JSON de detect_face.py')
  ap.add_argument('--skin-photo',type=Path,help='JSON local con fotografía frontal y puntos de la cara')
  ap.add_argument('--portrait',action='store_true',help='Añadir retratos frontal y tres cuartos de cada nivel')
  ap.add_argument('--demo',action='store_true',help='Incluir el clip de diagnóstico en los archivos finales')
@@ -152,6 +153,12 @@ def main():
  if args.out is None:ap.error('Falta --out')
  try:
   c=recipe(args)
+  fit_report=None
+  if args.fit_face:
+   from fit_face import fit
+   locked={key for key in CONTROLS if getattr(args,key,None) is not None}
+   c,fit_report=fit(c,json.loads(args.fit_face.read_text(encoding='utf8')),locked)
+   validate(c)
   source=None
   if args.skin_photo:
    if c['finish']!='natural':raise ValueError('--skin-photo requiere --finish natural')
@@ -210,6 +217,7 @@ def main():
     from mobile_motion import check_export
     report['clips']=check_export(tmp/(stem+'.glb'),report['smartphone'])
    if addon:report['nedo']=json.loads((tmp/'drape.json').read_text())
+   if fit_report:report['face_fit']=fit_report
    if source:report['skin_photo']=True
    report['sex']=c['sex']
    report['face_shape']=c['face_shape']
