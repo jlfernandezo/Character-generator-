@@ -13,6 +13,8 @@ def read(path):
     cfg = json.loads(path.read_text(encoding='utf8'))
     if not isinstance(cfg, dict) or not isinstance(cfg.get('image'), str):
         raise ValueError('Falta image en el JSON de piel')
+    if cfg.get('yaw',0):
+        raise ValueError('--skin-photo requiere una referencia frontal')
     with Image.open(path.parent / cfg['image']) as src:
         im = ImageOps.exif_transpose(src).convert('RGBA')
     if 'mask' in cfg:
