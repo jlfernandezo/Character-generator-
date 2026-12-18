@@ -690,6 +690,15 @@ def attach(face, section, material, source, neutral, recipe, chain):
         if keep.any():
             found[name] = dict(i=idx[keep].tolist(), d=e[keep].round(4).tolist())
     if found:
+        if recipe.get('finish') == 'natural':
+            # Relax each upper lid along its own closing path. Transfer that
+            # fraction from the blink delta to rest, keeping the closed pose.
+            for side, fraction in (('Left', .18), ('Right', .165)):
+                blink = found.get('eyeBlink'+side)
+                if blink:
+                    offset = np.asarray(blink['d'])*fraction
+                    neutral[blink['i']] += offset
+                    blink['d'] = (np.asarray(blink['d'])-offset).round(4).tolist()
         face['morphs'][key] = found
 
 

@@ -36,6 +36,11 @@ def detail(x,z):
  y+=g(x/(.82+.22*g((z+3.3)/1.4)))*(1.84*g((z+1.63)/2.73)+1.27*g((z+3.39)/.94))*smooth((z+4.85)/1.12)
  y+=.97*g((u-1.21)/.62)*g((z+3.76)/.64)+.36*g(x/.34)*g((z+4.36)/.51)
  y+=.13*g((u-.39)/.22)*g((z+5.29)/.66)-.12*g((u-1.73+.51*(z+4.15))/.24)*g((z+5.15)/1.17)
+ if natural:
+  # Softer cheek-to-jaw transition, a fuller muzzle and less pinching below the lip.
+  y+=.29*g((u-4.85)/2.35)*g((z+5.35)/2.35)+.24*g(x/3.1)*g((z+7.85)/1.38)
+  y-=.23*g((u-3.1)/1.9)*g((z-1.41)/.91)
+  y+=.24*g(x/1.2)*g((z+3.23)/.86)-.17*g((u-1.71)/.38)*g((z+3.9)/.57)
  return y
 def front(x,z):
  w,c,d=np.moveaxis(prof(z),-1,0);return c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z)

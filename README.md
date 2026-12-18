@@ -176,7 +176,11 @@ Usar `--finish classic` para conservar la geometría anterior y evitar el mapa a
 python scripts/create.py --out retrato --preset ana --finish natural --face-rig basic --triangles 150000 --portrait --samples 32
 ```
 
-El acabado natural añade dos mapas compartidos por el rostro y los labios. El mapa de normales reproduce poros, líneas suaves en frente y contorno de ojos y estrías labiales. El segundo regula la rugosidad de la zona T, mejillas y labios. Blender usa además el canal rojo para variar la dispersión de la luz bajo la piel en orejas, nariz y labios. Las dimensiones por lado son 384, 768 y 1.536 px para los mismos intervalos de triángulos que el pelo. Las líneas de expresión están en el material y se deforman con la superficie.
+El acabado natural comparte tres mapas entre el rostro y los labios. El mapa de color añade pigmentación irregular, pecas tenues, pliegues bajo los ojos y estrías en los labios. La semilla fija la distribución de las marcas. Cada nivel usa una copia de la misma imagen a 256, 512 o 1.024 px según los umbrales del pelo. En el motor hay que multiplicar la textura de color por `COLOR_0`, que contiene el tono de piel de la receta. El coste adicional es una textura por personaje, sin materiales nuevos.
+
+Con `--face-rig basic` los párpados descansan un poco más bajos y mantienen el cierre completo al parpadear. Tanto con rig facial como sin él se suaviza la transición de mejilla a mandíbula y se reduce el contraste entre el blanco del ojo y el iris.
+
+ El mapa de normales reproduce poros, líneas suaves en frente y contorno de ojos y estrías labiales. El mapa de superficie regula la rugosidad de la zona T, mejillas y labios. Blender usa además el canal rojo para variar la dispersión de la luz bajo la piel en orejas, nariz y labios. Para normales y rugosidad las dimensiones por lado son 384, 768 y 1.536 px para los mismos intervalos de triángulos que el pelo. Las líneas de expresión están en el material y se deforman con la superficie.
 
 El ojo tiene mayor curvatura sobre el iris, una capa especular y una línea de humedad en el párpado inferior. El sombreado del iris aproxima la sombra del párpado superior. La semilla controla una asimetría leve en los labios. También cambian el relieve del cuello, el ribete de la polera y el borde de los cuellos de camisa y sobrecamisa.
 

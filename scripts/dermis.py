@@ -46,19 +46,63 @@ def maps(seed, size):
     return np.rint((n+1)*127.5).astype('uint8'), np.rint(orm*255).astype('uint8')
 
 
+def complexion(seed, size):
+    """Linear reflectance multiplier, encoded in sRGB. Same pigment field at every LOD."""
+    from scipy.ndimage import zoom
+    from PIL import Image
+    rng = np.random.default_rng(seed+807)
+    n = 1024
+    a = np.arange(n, dtype=np.float32)/(n-1)-.5
+    x, z = 6.8*a[None,:], -8.4*a[:,None]
+    def noise(k):
+        return zoom(rng.standard_normal((k,k), dtype=np.float32), n/k, order=1)
+    def patch(cx, cz, sx, sz):
+        return np.exp(-((abs(x)-cx)/sx)**2-((z-cz)/sz)**2)
+    # Uneven blood supply and small islands of melanin, independent of mesh density.
+    flush = (.68*noise(25)+.47*noise(70)+.22*noise(225))
+    freckles = np.zeros((n,n), np.float32)
+    for _ in range(530):
+        u = rng.normal(rng.choice([-1,1])*.92,.57)
+        v = rng.normal(-.66,.27)
+        i,j = round(n*(.5-v/8.4)),round(n*(.5+u/6.8))
+        if 6 <= i < n-6 and 6 <= j < n-6:
+            yy,xx = np.mgrid[-5:6,-5:6]
+            freckles[i-5:i+6,j-5:j+6] += rng.uniform(.045,.34)*np.exp(
+                -(xx**2+yy**2)/rng.uniform(.65,4.8))
+    tone = .875+.03*noise(54)+.024*noise(183)+.017*noise(712)
+    rgb = tone[:,:,None]*np.ones(3,np.float32)
+    def apply(mask, tint):
+        rgb[:] += mask[:,:,None]*np.array(tint,np.float32)
+    apply(flush,(.018,-.041,-.031))
+    apply(freckles,(-.67,-.93,-.98))
+    # Soft orbital hollow, tear trough, nose wings and the groove under the lower lip.
+    apply(patch(1.,.175,.59,.24),(-.32,-.38,-.35))
+    apply(patch(.93,-.30+.14*(abs(x)-1.)**2,.51,.085),(-.14,-.16,-.11))
+    apply(patch(.41,-1.21,.18,.19),(.025,-.13,-.105))
+    apply(patch(.0,-1.46,.44,.12),(-.15,-.19,-.17))
+    apply(patch(.0,-2.58,.54,.145),(-.17,-.19,-.18))
+    # The bottom strip is reserved for lips, as in the normal/roughness maps.
+    grooves = np.maximum(0,np.sin(94*x+1.6*np.sin(16*z)+noise(74)))**6
+    rgb = np.where((z < -3.74)[:,:,None], (tone-.14*grooves)[:,:,None], rgb)
+    srgb = 1.055*np.clip(rgb,.1,1.)**(1/2.4)-.055
+    img = Image.fromarray(np.rint(srgb*255).astype('uint8'))
+    return np.asarray(img.resize((size,size),Image.Resampling.LANCZOS))
+
+
 def bake(folder, seed, cap):
     from PIL import Image
     normal, surface = maps(seed, 1536 if cap >= 80000 else 768 if cap >= 24000 else 384)
-    for tag, image in [('normal',normal), ('surface',surface)]:
+    for tag, image in [('normal',normal), ('surface',surface), ('pigment',complexion(seed,1024 if cap>=80000 else 512 if cap>=24000 else 256))]:
         Image.fromarray(image).save(folder/(tag+'.png'), compress_level=2)
 
 
 def load():
     import bpy
     images = []
-    for key in ('normal', 'surface'):
+    for key in ('normal', 'surface', 'pigment'):
         image = bpy.data.images.load(str(Path(key+'.png').resolve()))
-        image.colorspace_settings.name = 'Non-Color'
+        if key != 'pigment':
+            image.colorspace_settings.name = 'Non-Color'
         image.pack()
         images.append(image)
     return images
@@ -98,3 +142,14 @@ def apply(mesh, tree, bs, xyz, eye, images, lips):
     link(split.outputs[0], bs.inputs['Subsurface Weight'])
     bs.inputs['Subsurface Scale'].default_value = .0016
     bs.inputs['Subsurface Radius'].default_value = (1.,.46,.24)
+
+    pigment = node('ShaderNodeTexImage', -1160, 1240)
+    pigment.image = images[2]
+    mix = node('ShaderNodeMix', -260, 540)
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+    mix.inputs[0].default_value = 1.
+    base = bs.inputs['Base Color']
+    link(base.links[0].from_socket, mix.inputs[6])
+    link(pigment.outputs['Color'], mix.inputs[7])
+    link(mix.outputs[2], base)
