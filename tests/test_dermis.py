@@ -42,3 +42,26 @@ class Skin(unittest.TestCase):
         self.assertGreater(dz.max(),.02)
         self.assertLess(dz.min(),-.02)
         self.assertLess(abs(dz).max(),.1)
+
+    def test_pigment_identity_across_resolutions(self):
+        from PIL import Image
+        high = dermis.complexion(75,1024)
+        low = dermis.complexion(75,256)
+        self.assertEqual(low.shape,(256,256,3))
+        self.assertEqual(low.dtype,np.uint8)
+        np.testing.assert_array_equal(low,Image.fromarray(high).resize((256,256),Image.Resampling.LANCZOS))
+        self.assertFalse(np.array_equal(low,dermis.complexion(92,256)))
+        self.assertLess(low[120:125,161:170].mean(),low[85:95,120:130].mean())
+
+    def test_rest_lids_preserve_full_blink(self):
+        import face
+        for side, sign in [('Left',1),('Right',-1)]:
+            p = np.array([[sign*3.12,8.4,.59]])
+            delta = face.field('eyeBlink'+side,p,'Piel')
+            src = p+face.D
+            rest = src.copy()
+            data = dict(jaw={},morphs={})
+            face.attach(data,'01 Rostro','Piel',src,rest,{'finish':'natural'},lambda _,v,r:v)
+            blink = data['morphs']['01 Rostro|Piel']['eyeBlink'+side]
+            self.assertLess(rest[0,2],src[0,2]-.1)
+            np.testing.assert_allclose(rest+blink['d'],src+delta,atol=.00011)

@@ -82,7 +82,9 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None):
     mat=doc['materials'][p['material']]
     if 'normalTexture' in mat:
      check('TEXCOORD_0' in at and np.isfinite(acc(at['TEXCOORD_0'])).all(),'UV de piel')
-     for tex in (mat['normalTexture'],mat['pbrMetallicRoughness']['metallicRoughnessTexture']):
+     pbr=mat['pbrMetallicRoughness']
+     check('baseColorTexture' in pbr and 'COLOR_0' in at and np.ptp(acc(at['COLOR_0'])[:,:3])>0,'pigmento sin tono de piel')
+     for tex in (mat['normalTexture'],pbr['metallicRoughnessTexture'],pbr['baseColorTexture']):
       skin_sources.add(doc['textures'][tex['index']]['source'])
    if node['name'] in ('01 Rostro · Cejas','02 Barba y bigote · Vello de barba','03 Cabello · Hebras'):
     hair=doc['materials'][p['material']]

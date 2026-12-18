@@ -13,7 +13,7 @@ Si se pide NeDO, caída física de la ropa o asentar una prenda, sigue [la guía
 
 ## Acabado y retratos
 
-Para retratos elegir `--finish natural --face-rig basic --portrait --samples 32` y, salvo otro presupuesto, `--triangles 150000`. Se generan hebras y cejas con transparencias, pestañas, ojos húmedos y mapas de piel. Revisar el nacimiento del pelo, la barba, los párpados y la unión del cuello en las dos vistas. Usar `--finish classic` si se pide el aspecto anterior o se deben evitar los mapas adicionales. Indicar el acabado al reutilizar una receta antigua. Para juegos comprobar el GLB con sus colores de vértice, mapas de normales, rugosidad y transparencias. La iluminación y la cámara de retrato de 78 mm son del estudio de Blender.
+Para retratos elegir `--finish natural --face-rig basic --portrait --samples 32` y, salvo otro presupuesto, `--triangles 150000`. Se generan hebras y cejas con transparencias, pestañas, ojos húmedos y mapas de piel. Revisar el nacimiento del pelo, la barba, los párpados y la unión del cuello en las dos vistas. Usar `--finish classic` si se pide el aspecto anterior o se deben evitar los mapas adicionales. Indicar el acabado al reutilizar una receta antigua. Para juegos, volver a importar el GLB y comprobar que la textura de pigmento se multiplica por el tono de piel de `COLOR_0`. Conservar mapas de normales, rugosidad y transparencias. Usar la misma semilla para mantener las pecas entre niveles de detalle. Con `--face-rig basic` verificar la mirada relajada y el cierre del parpadeo. La iluminación y la cámara de retrato de 78 mm son del estudio de Blender.
 
 ## Camino rápido
 
