@@ -64,4 +64,14 @@ def sculpt(points, recipe):
         # Carry the volume higher, taper the jaw and soften the mandibular angle.
         q[:, 0] -= (x+1)*.036*side*band(158.4, 1.6)
         q[:, 2] += .19*eye*band(167, 1.05)*(z-167) + .22*lips
+    if recipe.get('finish') == 'natural':
+        # The mask follows the skin, oral cavity, facial landmarks and beard together.
+        # Both the eye line and chin tip stay fixed when lengthening the midface.
+        depth = np.clip((y-1.)/5., 0, 1)
+        below = np.clip((166.-z)/5.7, 0, 1)
+        fade = np.clip((z-155.4)/3.9, 0, 1)
+        q[:, 2] -= 6.7*(recipe.get('midface_length',1.)-1)*below*fade*depth
+        fullness = (recipe.get('lower_cheek',1.)-1)*band(160.7,3.25)
+        q[:, 0] += (x+1)*fullness*side
+        q[:, 1] += 4.*fullness*front*np.exp(-((u-4.6)/1.8)**2)
     return q

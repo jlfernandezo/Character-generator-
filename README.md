@@ -105,9 +105,13 @@ python -B tests/test_clothes.py
 
 La prueba de Blender detecta cruces entre la falda y las piernas en cada fotograma del clip. La auditoría de Python compara las coordenadas de las prendas en reposo para las 96 combinaciones de Ana y Mateo y revisa sus índices de malla. Los colores se excluyen de la comparación. La auditoría en reposo no evalúa colisiones.
 
-## 108 controles de anatomía y movilidad
+## 115 controles de anatomía, movilidad y retrato
 
-El [catálogo](references/parametros.md) reúne 24 controles corporales, 36 faciales, 40 de detalle y 8 de manos. Cada clave se puede ajustar desde la línea de comandos o en la receta JSON. Las doce plantillas y las seis formas de cara son puntos de partida adicionales. Las recetas anteriores heredan valores neutros en las claves nuevas.
+El [catálogo](references/parametros.md) reúne 24 controles corporales, 36 faciales, 40 de detalle, 8 de manos y 7 de retrato. Cada clave se puede ajustar desde la línea de comandos o en la receta JSON. Las doce plantillas y las seis formas de cara son puntos de partida adicionales. Las recetas anteriores heredan los valores iniciales del catálogo. Para ajustar un parecido con el acabado natural, empezar por la distancia de ojos a boca y el volumen bajo los pómulos. Revisar después la mirada, la línea de barba, la caída del bigote y el pelo.
+
+```bash
+python -B scripts/create.py --preset tomas --face-rig basic --portrait --finish natural --midface-length 1.05 --lower-cheek 1.04 --lid-rest 0.18 --beard-line 0.3 --moustache-fullness 0.8 --hair-gray 0.12 --forelock-drop 0.7 --triangles 85000 --out retrato-tomas
+```
 
 ![Rostros de Ana y Bruno en la base y dos variaciones](examples/Controles/Rostros-100.jpg)
 

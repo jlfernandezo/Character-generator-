@@ -693,7 +693,8 @@ def attach(face, section, material, source, neutral, recipe, chain):
         if recipe.get('finish') == 'natural':
             # Relax each upper lid along its own closing path. Transfer that
             # fraction from the blink delta to rest, keeping the closed pose.
-            for side, fraction in (('Left', .18), ('Right', .165)):
+            rest = recipe.get('lid_rest', .20)
+            for side, fraction in (('Left', rest), ('Right', .94*rest)):
                 blink = found.get('eyeBlink'+side)
                 if blink:
                     offset = np.asarray(blink['d'])*fraction
