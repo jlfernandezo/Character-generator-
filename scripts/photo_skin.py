@@ -30,7 +30,11 @@ def read(path):
         raise ValueError('Se requieren eyes, nose y mouth en píxeles') from exc
     if not 0 < strength <= 1:
         raise ValueError('strength debe estar en (0, 1]')
-    if pts.shape != (4,2) or not (np.isfinite(pts) & (pts >= 0) & (pts < im.size)).all():
+    return im, *validate_points(pts,im.size), strength
+
+
+def validate_points(pts, size):
+    if pts.shape != (4,2) or not (np.isfinite(pts) & (pts >= 0) & (pts < size)).all():
         raise ValueError('Puntos fuera de la fotografía')
     left, right, nose, mouth = pts
     origin = (left+right)/2
@@ -42,7 +46,7 @@ def read(path):
     if not (.6 < offsets[0,1] < offsets[1,1]-.22 < 3.4 and
             np.max(abs(offsets[:,0])) < .55):
         raise ValueError('Revisa la base de la nariz y el centro de la boca')
-    return im, origin, axis, down, nose, mouth, strength
+    return origin, axis, down, nose, mouth
 
 
 def landmarks(data):
