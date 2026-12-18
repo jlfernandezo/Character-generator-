@@ -35,3 +35,17 @@ Genera el control en otra carpeta con la misma receta y sin `--skin-photo`. Comp
 El método atenúa los cambios amplios de iluminación mediante contraste local. Puede conservar brillos, maquillaje o sombras pequeñas. Las zonas fuera de la máscara mantienen la pigmentación generada. No reconstruye el perfil ni ajusta proporciones. La proyección requiere el acabado natural.
 
 El informe de control registra `skin_photo: true`. La receta exportada omite la referencia, su ruta y sus puntos. Para repetir el resultado conserva en privado el JSON, la imagen y la máscara y vuelve a indicar `--skin-photo` junto a `--base`. Los archivos Blender y GLB contienen la textura derivada y pueden conservar rasgos identificables.
+
+## Obtener los puntos automáticamente
+
+El detector opcional se ejecuta en un proceso separado. Se probó con Python 3.12 en Linux. Instala sus dependencias en un entorno aparte para conservar las versiones de NumPy y SciPy del generador.
+
+```bash
+python3.12 -m venv .venv-foto
+.venv-foto/bin/python -m pip install mediapipe==0.10.21 Pillow scipy
+.venv-foto/bin/python scripts/detect_face.py retrato.jpg --mask piel.png --out referencia.json
+```
+
+Omite `--mask piel.png` si no necesitas excluir elementos. El modelo de MediaPipe Face Mesh incluido en esa versión procesa la foto localmente y requiere un solo rostro. El JSON conserva rutas relativas, centros del iris, base nasal, punto medio entre labios y pares de puntos para medir proporciones. El detector no sobrescribe un archivo existente.
+
+Revisa los puntos antes de usar la referencia con `--skin-photo`. La mirada lateral, la barba, los reflejos en anteojos y los gestos pueden desplazar las marcas. Corrige el JSON a mano cuando sea necesario. Guarda el JSON y las fotos fuera del repositorio.
