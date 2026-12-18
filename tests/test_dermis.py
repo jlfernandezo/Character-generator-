@@ -27,6 +27,23 @@ class Skin(unittest.TestCase):
         self.assertGreater(mean(2.5,-.28,0),mean(0,1.,0)+25)
         np.testing.assert_array_equal(normal,dermis.maps(22,size)[0])
 
+    def test_crease_fades_and_stays_registered(self):
+        # sin(pi) can be negative for float32. A fractional power would
+        # otherwise corrupt the lower face and the lip strip.
+        x = np.linspace(-2.,2.,401,dtype=np.float32)
+        z = np.array([0.,-1.07,-1.65,-2.5,-3.99],np.float32)[:,None]
+        with np.errstate(invalid='raise'):
+            groove, roll, trough = dermis.folds(x,z,31)
+        for channel in (groove,roll,trough):
+            self.assertTrue(np.isfinite(channel).all())
+        self.assertLess(groove[[0,1,3,4]].max(),1.e-6)
+        self.assertGreater(groove[2].max(),.85)
+        self.assertGreater(roll[2,200:].argmax(),groove[2,200:].argmax())
+        # Changing sampling density must not move landmarks.
+        coarse = dermis.folds(x[::4],z,31)
+        for a,b in zip((groove,roll,trough),coarse):
+            np.testing.assert_allclose(a[:,::4],b,atol=1.e-6)
+
     def test_neck_and_lids(self):
         def parts(finish):
             return {k if s.startswith('01') else s:v for s,k,v,_ in
