@@ -1,6 +1,6 @@
 ---
 name: crear-personajes-3d
-description: Crear hombres y mujeres 3D animables de una misma familia visual con 108 controles de anatomía y movilidad, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
+description: Crear hombres y mujeres 3D animables de una misma familia visual con 115 controles de anatomía, movilidad y retrato, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
 ---
 
 # Crear personajes 3D animables
@@ -12,6 +12,8 @@ Si el usuario aporta ropa, pelo o accesorios externos, sigue [importación de re
 Si se pide NeDO, caída física de la ropa o asentar una prenda, sigue [la guía de simulación](references/nedo.md). Selecciona una prenda con `--nedo` y usa `--demo`. Comprueba los contactos y compara con la misma receta y `--nedo off`. En los demás casos conserva el flujo habitual.
 
 ## Acabado y retratos
+
+Con referencia frontal, comparar proporciones usando la distancia entre iris. Ajustar `--midface-length` y `--lower-cheek` antes del mentón. Regular `--lid-rest` sin cambiar el tamaño del globo ocular. Ajustar `--beard-line` y `--moustache-fullness` si hay barba, `--hair-gray` para las canas y `--forelock-drop` para pelo de lado con corte swept. Mantener la misma cámara al comparar.
 
 Para retratos elegir `--finish natural --face-rig basic --portrait --samples 32` y, salvo otro presupuesto, `--triangles 150000`. Se generan hebras y cejas con transparencias, pestañas, ojos húmedos y mapas de piel. Revisar el nacimiento del pelo, la barba, los párpados y la unión del cuello en las dos vistas. Usar `--finish classic` si se pide el aspecto anterior o se deben evitar los mapas adicionales. Indicar el acabado al reutilizar una receta antigua. Para juegos, volver a importar el GLB y comprobar que la textura de pigmento se multiplica por el tono de piel de `COLOR_0`. Conservar mapas de normales, rugosidad y transparencias. Usar la misma semilla para mantener las pecas entre niveles de detalle. Con `--face-rig basic` verificar la mirada relajada y el cierre del parpadeo. La iluminación y la cámara de retrato de 78 mm son del estudio de Blender.
 
@@ -77,7 +79,7 @@ Elegir un conjunto con `--outfit` o combinar prendas. Funciona en todas las plan
 
 ## Ajustar anatomía sin escribir código
 
-Usar el [catálogo de 108 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle y 8 de manos. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. El valor central general es 1 salvo la estatura en centímetros. Revisar los valores de la plantilla antes de cambiar un control.
+Usar el [catálogo de 115 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle, 8 de manos y 7 de retrato. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. La estatura se expresa en centímetros. Para retratos usar los valores iniciales del catálogo. Revisar los valores de la plantilla antes de cambiar un control.
 
 | Objetivo | Argumentos sugeridos |
 |---|---|

@@ -79,7 +79,7 @@ def paint(parts, seed, natural=False):
         rgb = pigment(key, points(mesh), base.default_value, eye, mouth, seed)
         if natural and key == 'Piel':
             # Compensate the neutral value of the pigment map, soften the old painted blush.
-            rgb = (.49*rgb+.51*np.array(base.default_value[:3]))/.875
+            rgb = (.62*rgb+.38*np.array(base.default_value[:3]))/.875
         if natural and key in LIPS:
             rgb = rgb*np.array([1.12,1.32,1.24])
         if natural and key in EYES:
@@ -88,7 +88,7 @@ def paint(parts, seed, natural=False):
             shade = np.clip((z+.027)/.185, 0, 1)
             rgb *= (1-.67*shade)[:,None]
             # A white sclera in open shade is noticeably darker than a catchlight.
-            rgb *= .56 if key == 'Esclerótica' else .71
+            rgb *= .44 if key == 'Esclerótica' else .71
         attr = mesh.color_attributes.new(name='Tono', type='FLOAT_COLOR', domain='POINT')
         rgba = np.ones((len(rgb), 4), np.float32)
         rgba[:, :3] = rgb

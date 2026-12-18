@@ -29,6 +29,9 @@ def paint(recipe, budget, path):
     rng = np.random.default_rng(recipe['seed']+1281)
     rand = rng.uniform
 
+    # A separate stream lets the hair go gray without moving a single hair.
+    silver = np.random.default_rng(recipe['seed']+919)
+    gray = recipe.get('hair_gray', 0.)
     for tile, (x0, y0, x1, y1) in TILES.items():
         if not recipe['beard'] and tile in ('beard', 'moustache'):
             continue
@@ -39,6 +42,11 @@ def paint(recipe, budget, path):
         draw = ImageDraw.Draw(img)
         def strand(x, y, dx, dy, bend, bow, size, tone):
             rgb = tuple(np.clip(base*tone+max(0, tone-1)*12, 1, 251).astype(int))
+            if gray:
+                factor = {'edge':1.4, 'beard':.48, 'moustache':.22}.get(tile, .15 if tile.startswith('brow') else .82)
+                if silver.random() < min(1.,gray*factor):
+                    value = int(silver.uniform(92,202))
+                    rgb = (value-6,value-3,value)
             points = []
             for j in range(7):
                 t = j/6
@@ -49,7 +57,7 @@ def paint(recipe, budget, path):
                           width=max(1, round(size*factor*side/1024)))
 
         if tile.startswith('brow'):
-            for _ in range(430):
+            for _ in range(650):
                 x = rand(.03, .94)
                 # Near the nose, hairs climb steeply. At the tail they lie almost flat.
                 y = rng.normal(.57, .125)
@@ -62,12 +70,12 @@ def paint(recipe, budget, path):
                 fade = min(1., (y/.24)**1.65, ((1-y)/.22)**1.7, (min(x,1-x)/.1)**1.5)
                 if rand() > fade:
                     continue
-                strand(x, y, (.5-x)*rand(.015,.05)+rand(-.009,.009), rand(.048,.153),
+                strand(x, y, (.5-x)*rand(.015,.05)+rand(-.015,.015), rand(.036,.164),
                        rand(-.008,.008), rand(-.009,.009), rand(1.25,3.35), rand(.68,1.89))
         elif tile == 'moustache':
             for _ in range(1600):
-                x, y = rand(.015,.92), rng.normal(.37,.14)
-                strand(x, y, min(.978-x, rand(.06,.27)), rand(.11,.4),
+                x, y = rand(.008,.94), rng.normal(.325,.163)
+                strand(x, y, min(.978-x, rand(.025,.205)*(.45+x)), rand(.18,.49),
                        .012, -.035, rand(1.35,3.1), rand(.63,1.86))
         else:
             for _ in range({'lock': 460, 'wisp': 68, 'edge': 245}[tile]):
@@ -108,7 +116,8 @@ def bind(materials):
     tex.image = image
     tree.links.new(tex.outputs['Color'], bs.inputs['Base Color'])
     tree.links.new(tex.outputs['Alpha'], bs.inputs['Alpha'])
-    bs.inputs['Roughness'].default_value = .52
+    bs.inputs['Roughness'].default_value = .61
+    bs.inputs['Specular IOR Level'].default_value = .23
     bs.inputs['Anisotropic'].default_value = .58
     for key in coords:
         materials[key] = m

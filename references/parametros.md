@@ -1,6 +1,6 @@
-# Catálogo de los 108 controles
+# Catálogo de los 115 controles
 
-Los valores son intensidades. La estatura se expresa en centímetros. Los demás controles se centran en 1. El valor inicial de una plantilla puede diferir del neutro. Para conservar la identidad, leer la receta antes de sustituir un valor. La ropa cubre parte del cuerpo, por lo que algunos ajustes actúan sobre la silueta de las prendas.
+Los valores son intensidades. La estatura se expresa en centímetros. Los controles de retrato tienen los valores iniciales indicados abajo. Los restantes se centran en 1. El valor inicial de una plantilla puede diferir del neutro. Para conservar la identidad, leer la receta antes de sustituir un valor. La ropa cubre parte del cuerpo, por lo que algunos ajustes actúan sobre la silueta de las prendas.
 
 Las claves con guion bajo en JSON usan un guion simple en el comando. Por ejemplo, `eye_size` se cambia con `--eye-size`. Para subir un párpado o una comisura, empezar cerca de 1 y verificar un retrato. Para aumentar la pendiente del hombro, subir `shoulder_slope`. Los extremos de varios ajustes sobre la misma zona pueden ocasionar intersecciones.
 
@@ -133,3 +133,18 @@ Ocho controles más, aparte de los 100 anteriores. Los siete primeros cambian la
 | Dedos | `knuckle_size` | Volumen de nudillos | 0.9–1.1 |
 | Uñas | `nail_length` | Largo libre de la uña | 0.9–1.2 |
 | Articulaciones | `joint_laxity` | Escala de los rangos articulares de todo el cuerpo | 0.85–1.15 |
+
+
+## Retrato
+
+Estos ajustes corresponden al acabado natural. Al usar una foto, comparar en una vista frontal la altura de la abertura de los párpados, la distancia de los ojos a la boca y el ancho bajo los pómulos. Usar la separación entre los centros de los iris como referencia de escala. Ajustar una zona por vez y comprobar de tres cuartos. La perspectiva de una selfie puede exagerar la nariz.
+
+| Clave JSON | Rango | Inicial | Efecto |
+|---|---|---|---|
+| `lid_rest` | 0–0.36 | 0.20 | Fracción de cierre en reposo. Requiere `face_rig=basic`. Conserva el cierre total. |
+| `midface_length` | 0.90–1.12 | 1 | Separa la boca de los ojos sin alargar el mentón. |
+| `lower_cheek` | 0.90–1.10 | 1 | Ajusta el volumen entre pómulo y mandíbula. |
+| `beard_line` | 0–1 | 0.65 | Sube el borde de la barba en las mejillas sin cambiar la patilla. Requiere barba. |
+| `moustache_fullness` | 0–1 | 0.48 | Ajusta espesor, amplitud y caída del bigote. Requiere barba. |
+| `hair_gray` | 0–1 | 0 | Mezcla hebras grises, más frecuentes en el contorno del pelo que en cejas y bigote. No modifica la malla. |
+| `forelock_drop` | 0–1 | 0.48 | Baja el volumen del peinado `swept` y hace más visible la raya lateral. Se omite con gorra. |

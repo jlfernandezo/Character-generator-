@@ -233,6 +233,11 @@ def jaw(t,v):
  p+=xyz(sin(t)*.33,cos(t)*.44,-.6*smooth((-z-8.55)/3))*(smooth((1-v)*5)*smooth((1.61-abs(t))*6))[...,None]
  return p
 if natural and recipe['beard']:
+ # Keep the sideburns attached while varying the cheek line independently of the chin.
+ cheek_level=recipe.get('beard_line',.65)
+ bt=PC([0,.105,.21,.36,.54,.75,.96,1.15,1.3,1.44,1.52,1.68],
+       [-7.66,-8.02,-9.24,-9.58+cheek_level,-9.26+2.8*cheek_level,-8.17+3.0*cheek_level,
+        -6.9+2.36*cheek_level,-5.29+1.91*cheek_level,-3.46+1.03*cheek_level,.5,.1,-6.37])
  t=L(-1.609,1.609,66 if fine else 40 if medium_hair else 20)[None,:]
  v=L(1,.001,18 if fine else 12 if medium_hair else 7)[:,None]
  p=jaw(t,v)
@@ -242,9 +247,13 @@ if natural and recipe['beard']:
  for side in (-1,1):
   t=L(0,1,20 if fine else 13 if medium_hair else 8)[None,:]
   v=L(0,1,8 if fine else 5 if medium_hair else 4)[:,None]
-  x=side*(.02+3.24*t)
-  z=-5.29-1.24*t**1.54+.12*sin(pi*t*1.5)+(.5-v)*val([1.22,1.49,1.18,.59],t)
-  groom.card(whiskers,on(x,z,.092+.29*sin(pi*v)*sin(pi*(.17+.81*t))),'moustache',side<0)
+  fullness=recipe.get('moustache_fullness',.48)
+  # Overlap inner roots. Follow the lip corners without stretching the central tips.
+  x=side*(-.14-.19*fullness+(3.42+.99*fullness)*t)
+  thick=val([1.16,1.37,1.15,.58],t)+fullness*val([.56,.64,.69,1.1],t)
+  z=-5.43-.28*fullness-.9*t**3.3+.10*sin(pi*t*1.6)+(.5-v)*thick
+  depth=.11+.075*fullness+(.27+.16*fullness)*sin(pi*v)*sin(pi*(.24+.66*t))
+  groom.card(whiskers,on(x,z,depth),'moustache',side<0)
 elif not natural:
  t=L(-1.61,1.61,146)[None,:];v=L(0,1,55)[:,None]
  grid(beard,jaw(t,v),False,False,True)
@@ -264,6 +273,8 @@ part('03 Cabello',geo.D,geo.M)
 hairline=PC([0,.31,.68,.81,.99,1.16,1.26,1.37,1.5,1.74,1.9,2.07,2.49,pi],[6.07,6.4,5.97,5.52,3.4,3.0,2.58,-1.48,-1.35,1.26,1.12,-3.57,-5.63,-6.04])
 def cap(t,u):
  t=(t+pi)%(2*pi)-pi;z0=hairline(abs(t))+.105*sin(t*16)+.09*sin(8*t+.54)
+ if natural and recipe['cut']=='swept' and not recipe['cap']:
+  z0+=recipe.get('forelock_drop',.48)*(.58*g(t/.64)-1.09*g((t-.49)/.265))
  z=z0+(11.649-z0)*sin(clip(u,0,1)*pi/2)
  p=skull(t,z);a=cos(u*pi/2)
  # Add clearance to keep the scalp covered after simplification.
@@ -313,6 +324,14 @@ for i in range(count):
  pts=[start,start+[-.48,.48,1.54], [3.84-10.28*a,7.24-1.78*a*a,10.37+h-3.15*a**3],[-.75-6.9*a,4.1-1.6*a,12.6+h-3.21*a**3],[-4.18-3.6*a,.57,11.92+h-4*a**2],[-5.8-1.36*a,-4.1,8.35+h-3*a*a],[-4.3,-7,5.7]]
  p=path(pts,29);p[:,0]+=.18*sin(8*u+4*a)
  if natural:
+  # Lower the quiff progressively towards its part, with irregular roots.
+  drop=recipe.get('forelock_drop',.48)
+  p[:,2]-=drop*(1.19-.46*a)*sin(pi*clip(u*1.7,0,1))
+  # Keep the tips close to the cranial arc, especially above the far temple.
+  # Blend back into the undisturbed roots and share the guide with the hair cards.
+  p[:,0]-=drop*.36*sin(pi*u)
+  crown=12.15-.061*p[:,0]**2-.027*(p[:,1]+.4)**2
+  p[:,2]-=drop*.91*np.maximum(p[:,2]-crown,0.)*smooth(7*u)
   p[:,2]+=.19*sin(pi*u)*sin(i*2.37+u*5)
   p[:,1]+=.11*sin(i*1.7)*sin(pi*u)
   forelock.append(p)

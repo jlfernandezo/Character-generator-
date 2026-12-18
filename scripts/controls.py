@@ -13,6 +13,13 @@ class Control(NamedTuple):
 
 
 CONTROLS = {
+    'lid_rest': Control('Retrato', 'Ojos', 'Descenso en reposo del párpado', 0., .36, .20),
+    'midface_length': Control('Retrato', 'Contorno', 'Distancia entre ojos y boca', .9, 1.12),
+    'lower_cheek': Control('Retrato', 'Contorno', 'Volumen de mejillas sobre la mandíbula', .9, 1.1),
+    'beard_line': Control('Retrato', 'Barba', 'Altura del vello en las mejillas', 0., 1., .65),
+    'moustache_fullness': Control('Retrato', 'Barba', 'Volumen y caída del bigote', 0., 1., .48),
+    'hair_gray': Control('Retrato', 'Cabello', 'Proporción de canas', 0., 1., 0., affects_mesh=False),
+    'forelock_drop': Control('Retrato', 'Cabello', 'Caída lateral del flequillo', 0., 1., .48),
     'height': Control('Cuerpo', 'General', 'Estatura', 145, 210, 181),
     'build': Control('Cuerpo', 'General', 'Contextura', 0.85, 1.17),
     'adiposity': Control('Cuerpo', 'General', 'Volumen de tejido adiposo', 0.9, 1.1),
