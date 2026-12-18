@@ -141,7 +141,7 @@ def surfaces(config,limit):
   if not np.isfinite(v).all():raise ValueError(s)
   yield s,k,v,fs
 
-def build(config,limit,destination):
+def build(config,limit,destination,source=None):
  from pathlib import Path
  data=[]
  for s,k,v,fs in surfaces(config,limit):
@@ -157,4 +157,7 @@ def build(config,limit,destination):
  if recipe.get('finish')=='natural':
   import dermis
   dermis.bake(Path(destination).parent,recipe['seed'],limit)
+  if source:
+   import photo_skin
+   photo_skin.bake(source,data,Path(destination).parent)
  with gzip.open(destination,'wt',compresslevel=1) as file:json.dump([recipe,mats,data,dict(joints=digits,dorsal=dorsal,frame=hand_frame),uv,FACE],file,separators=(',',':'))

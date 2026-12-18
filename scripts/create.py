@@ -130,6 +130,7 @@ def main():
   elif key=='detail':ap.add_argument('--detail',choices=LEVELS)
   elif key=='triangles':ap.add_argument('--triangles',type=int,nargs='+')
   else:ap.add_argument('--'+key,type=type(value))
+ ap.add_argument('--skin-photo',type=Path,help='JSON local con fotografía frontal y puntos de la cara')
  ap.add_argument('--portrait',action='store_true',help='Añadir retratos frontal y tres cuartos de cada nivel')
  ap.add_argument('--demo',action='store_true',help='Incluir el clip de diagnóstico en los archivos finales')
  ap.add_argument('--samples',type=int,default=8)
@@ -151,6 +152,11 @@ def main():
  if args.out is None:ap.error('Falta --out')
  try:
   c=recipe(args)
+  source=None
+  if args.skin_photo:
+   if c['finish']!='natural':raise ValueError('--skin-photo requiere --finish natural')
+   import photo_skin
+   source=photo_skin.read(args.skin_photo)
   clips={}
   if args.poses:
    import hand
@@ -178,7 +184,8 @@ def main():
   results=[]
   for cap in c['triangles']:
    stem=name+'-'+str(cap)
-   geometry.build(c,cap,tmp/'data.gz')
+   try:geometry.build(c,cap,tmp/'data.gz',source)
+   except ValueError as exc:ap.error(str(exc))
    cmd=[blender,'-b','--factory-startup','--disable-autoexec','-t','6','--python-exit-code','1','-P',str(ROOT/'export.py'),'--',stem,str(cap),str(int(args.demo)),str(max(2,args.samples)),str(int(args.portrait))]
    if addon:cmd.append(addon)
    logfile=tmp/'build.log'
@@ -203,6 +210,7 @@ def main():
     from mobile_motion import check_export
     report['clips']=check_export(tmp/(stem+'.glb'),report['smartphone'])
    if addon:report['nedo']=json.loads((tmp/'drape.json').read_text())
+   if source:report['skin_photo']=True
    report['sex']=c['sex']
    report['face_shape']=c['face_shape']
    report['face']=dict(rig=c['face_rig'],bones=[b for b in FACE_BONES if b in report['hierarchy']],morphs=report['morphs'].get('01 Rostro · Piel',[]))

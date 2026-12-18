@@ -150,7 +150,17 @@ def apply(mesh, tree, bs, xyz, eye, images, lips):
     uv = mesh.uv_layers.new(name='UVMap')
     ids = np.empty(len(mesh.loops), np.int32)
     mesh.loops.foreach_get('vertex_index',ids)
-    uv.data.foreach_set('uv',coord[ids].ravel())
+    loops = coord[ids]
+    if not lips and Path('photo.flag').exists():
+        # The frontal projection would otherwise repeat the photo on the scalp.
+        # Give rear polygons their own UV island in the unused right margin.
+        starts = np.empty(len(mesh.polygons),np.int32)
+        mesh.polygons.foreach_get('loop_start',starts)
+        counts = np.diff(np.append(starts,len(ids)))
+        rear = np.add.reduceat(xyz[ids,1],starts) > -.35*eye[0]*counts
+        mask = np.repeat(rear,counts)
+        loops[mask,0] = .82+.17*loops[mask,0]
+    uv.data.foreach_set('uv',loops.ravel())
     link = tree.links.new
     def node(kind,x,y):
         obj=tree.nodes.new(kind)
