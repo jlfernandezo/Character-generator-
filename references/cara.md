@@ -64,3 +64,21 @@ Por debajo de 80.000 triángulos, el generador conserva seis filas por párpado 
 - Con la boca muy abierta (25°) la barbilla puede acercarse al cuello, que sigue a `Head`.
 - Los morfos no incluyen `jawOpen` ni la mirada: son huesos.
 - El cabello no sigue las cejas.
+
+## Cómo revisar el contorno ovalado
+
+Con `finish=natural` y `face_shape=oval`, `lower_cheek` proyecta la mejilla hacia delante y pierde influencia lateral al acercarse a la mandíbula. Si la mandíbula ya es ancha, se compensa parte del ensanchamiento. La base femenina conserva su ancho de reposo. El campo se aplica tanto a la piel como a la barba y a los puntos que siguen las expresiones.
+
+1. Genera Ana y Mateo con `--face-rig basic --portrait --triangles 30000 --demo`. Repite con `--lower-cheek 1.10 --cheeks 1.05 --jaw 1.06 --chin-width 1.10`. Usa la misma cámara frontal y expresión en cada pareja.
+2. Marca el centro de los ojos y el extremo inferior del mentón. Mide el ancho visible al 20, 60, 70 y 80 % de ese recorrido. Divide cada ancho por el primero. Excluye orejas, cuello, patillas de las gafas y pelos sueltos. Si hay barba, revisa además la silueta con la barba visible.
+3. En una cara ovalada busca una reducción gradual por debajo de las mejillas. Comprueba en tres cuartos que el volumen de la mejilla se mantenga y que no se abra un hueco con la barba. Si buscas un rostro cuadrado, selecciona `square` en lugar de llevar todos los anchos al máximo.
+4. Ejecuta `python -B -m unittest discover -s tests -p test_portrait_controls.py`. Las pruebas miden puntos de diseño antes de la proyección, por lo que sus márgenes no equivalen a medidas en píxeles.
+
+### Retratos CC0 usados en la revisión visual
+
+- [Passport Photo – Gabriel](https://commons.wikimedia.org/wiki/File:Passport_Photo_-_Gabriel.jpg) ofrece una vista frontal en reposo.
+- [Matthew Jackman – Professional Headshot](https://commons.wikimedia.org/wiki/File:Matthew_Jackman_-_Professional_Headshot.jpg) permite comparar mejillas al sonreír con gafas.
+- [Teena Piccione](https://commons.wikimedia.org/wiki/File:TeenaPiccioneHeadshot.jpg) permite revisar el estrechamiento hacia el mentón con sonrisa amplia.
+- [A young man with beard](https://commons.wikimedia.org/wiki/File:A_young_man_with_beard.jpg) sirve para revisar la transición de la barba. La inclinación de la cabeza impide usarlo como patrón frontal.
+
+Como referencia visual, en los dos primeros retratos el ancho al 60 % ronda respectivamente el 82 % y el 93 % del ancho superior. Son aproximaciones manuales sujetas a expresión y perspectiva. Ajusta cada personaje con su propia referencia.
