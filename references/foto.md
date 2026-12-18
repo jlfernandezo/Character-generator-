@@ -1,6 +1,6 @@
 # Transferir detalles de piel desde una foto frontal
 
-Usa una foto propia o con permiso de uso. La fotografía se procesa localmente. El resultado conserva la forma de la cabeza, el tono base de la receta, los labios y los ojos del personaje. La opción añade variaciones de color y luminosidad de la piel al mapa de pigmentación existente. El relieve y la rugosidad siguen siendo procedurales.
+Usa una foto propia o con permiso de uso. La fotografía se procesa localmente. El resultado conserva la forma de la cabeza, el tono base de la receta, los labios y los ojos del personaje. La opción añade variaciones de color y luminosidad de la piel al mapa de pigmentación existente. El relieve y la rugosidad combinan una base procedural con detalles estimados a partir de la misma referencia.
 
 ## Preparación
 
@@ -34,7 +34,15 @@ Genera el control en otra carpeta con la misma receta y sin `--skin-photo`. Comp
 
 El método atenúa los cambios amplios de iluminación mediante contraste local. Puede conservar brillos, maquillaje o sombras pequeñas. Las zonas fuera de la máscara mantienen la pigmentación generada. No reconstruye el perfil ni ajusta proporciones. La proyección requiere el acabado natural.
 
-El informe de control registra `skin_photo: true`. La receta exportada omite la referencia, su ruta y sus puntos. Para repetir el resultado conserva en privado el JSON, la imagen y la máscara y vuelve a indicar `--skin-photo` junto a `--base`. Los archivos Blender y GLB contienen la textura derivada y pueden conservar rasgos identificables.
+### Relieve y rugosidad estimados
+
+Con `--skin-photo` se aplica por defecto `--photo-pbr 0.8`. Se admite un valor entre 0 y 1. Usa 0 para reproducir el tratamiento anterior de la foto, que solo afectaba a la pigmentación. La intensidad final también depende de `strength`, la máscara y la resolución útil de la cara. Sin fotografía, el generador conserva el acabado procedural.
+
+La foto se alinea una sola vez por escala mediante los mismos puntos para todos los canales. Se separan variaciones locales de luminosidad en varias escalas. Los gradientes pequeños modifican la normal tangente, mientras que la textura fina y los brillos locales modulan la rugosidad. Se atenúan los cambios fuertes de color o iluminación y el aporte se desvanece hacia el borde de la máscara. El mapa de superficie conserva el canal rojo para la dispersión en Blender y el azul para la metalicidad. El verde contiene la rugosidad.
+
+Para evaluar este cambio genera dos versiones con la misma receta y referencia en carpetas distintas. Cambia solo `--photo-pbr 0` por `--photo-pbr 0.8`. Compara la mejilla y la nariz con luz lateral y revisa que los bordes de anteojos o el pelo no se hayan transferido. Una foto no permite separar con certeza las sombras, la pigmentación y el relieve físico. Si aparece una marca artificial, corrige la máscara o reduce el aporte.
+
+El informe de control registra `skin_photo: true` y el valor de `photo_pbr`. La receta exportada omite la referencia, su ruta y sus puntos. Para repetir el resultado conserva en privado el JSON, la imagen y la máscara y vuelve a indicar `--skin-photo` y la intensidad de `--photo-pbr` junto a `--base`. Los archivos Blender y GLB contienen la textura derivada y pueden conservar rasgos identificables.
 
 ## Obtener los puntos automáticamente
 
@@ -58,7 +66,7 @@ Para una toma frontal neutra, con la mirada a cámara, usa el JSON completo del 
 python -B scripts/create.py --preset mateo --finish natural --face-rig basic --fit-face referencia.json --demo --portrait --triangles 80000 30000 --out ajustado
 ```
 
-Añade `--skin-photo referencia.json` para transferir también el pigmento. El ajuste geométrico por sí solo no abre la foto. Es posible partir de una receta existente con `--base` en lugar de un preset. La receta de salida contiene los valores ajustados y se reutiliza sin volver a aplicar el ajuste.
+Añade `--skin-photo referencia.json` para transferir también los detalles de piel. El ajuste geométrico por sí solo no abre la foto. Es posible partir de una receta existente con `--base` en lugar de un preset. La receta de salida contiene los valores ajustados y se reutiliza sin volver a aplicar el ajuste.
 
 El generador normaliza seis medidas por la separación de los iris y busca una aproximación en proyección frontal ortográfica. Prueba puntos de la cabeza con las mismas deformaciones que usa la malla. Ajusta tamaño ocular, descenso de párpados, ancho y altura nasal, ancho y altura de la boca y longitud del tercio medio. El cambio máximo por ejecución es de 0.055 por control, excepto los párpados, que pueden variar 0.10. Los límites del catálogo siguen vigentes. Si fijas un control en la línea de comandos, por ejemplo `--eye-size 1.0`, queda bloqueado.
 

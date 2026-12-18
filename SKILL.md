@@ -16,6 +16,8 @@ Si se pide NeDO, caída física de la ropa o asentar una prenda, sigue [la guía
 Con referencia frontal, comparar proporciones usando la distancia entre iris. Ajustar `--midface-length` y `--lower-cheek` antes del mentón. Regular `--lid-rest` sin cambiar el tamaño del globo ocular. Ajustar `--beard-line` y `--moustache-fullness` si hay barba, `--hair-gray` para las canas y `--forelock-drop` para pelo de lado con corte swept. Mantener la misma cámara al comparar.
 
 Para transferir detalles de piel desde un retrato frontal autorizado, usar `--skin-photo referencia.json` con `--finish natural`. Para obtener el JSON automáticamente, ejecutar `scripts/detect_face.py` según la [guía de puntos y máscara](references/foto.md). Conservar fuera del repositorio la foto y sus datos.
+Con foto, `--photo-pbr` controla el aporte estimado al relieve y a la rugosidad. El valor predeterminado es 0.8. Usar 0 para comparar con el mismo pigmento y solo el relieve procedural.
+
 Para aproximar las proporciones faciales, usar `--fit-face referencia.json --face-rig basic --finish natural` con el JSON completo del detector. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
 Con una o dos tomas adicionales de la misma persona, añadir `--fit-views` con los JSON oblicuos y sus giros conocidos. Consultar [calibración multivista](references/foto.md). No inventar perfiles a partir de una sola foto.
 
