@@ -72,6 +72,20 @@ def sculpt(points, recipe):
         fade = np.clip((z-155.4)/3.9, 0, 1)
         q[:, 2] -= 6.7*(recipe.get('midface_length',1.)-1)*below*fade*depth
         fullness = (recipe.get('lower_cheek',1.)-1)*band(160.7,3.25)
-        q[:, 0] += (x+1)*fullness*side
         q[:, 1] += 4.*fullness*front*np.exp(-((u-4.6)/1.8)**2)
+        if recipe.get('face_shape', 'oval') == 'oval':
+            # In an oval the cheek pad projects forward. Its lateral influence
+            # must fall off before the jaw angle, even when the pad is full.
+            downward = np.clip((163.6-z)/5.1, 0., 1.)
+            taper = downward**2*(3.-2.*downward)
+            fullness *= 1.-.57*taper
+            # The basic female mesh already narrows toward the chin.
+            narrowing = 0. if female else .032
+            broad = max(0., recipe.get('jaw', 1.)-1.)
+            # Protect the central mouth and nose. Keep one continuous field
+            # across skin, beard cards and smile targets.
+            lateral = np.clip((u-2.7)/2.45, 0., 1.)
+            lateral = lateral**2*(3.-2.*lateral)
+            q[:, 0] -= (x+1)*lateral*taper*(narrowing+.29*broad)
+        q[:, 0] += (x+1)*fullness*side
     return q

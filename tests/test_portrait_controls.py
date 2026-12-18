@@ -30,7 +30,31 @@ class PortraitControls(unittest.TestCase):
         # Smooth depth falloff under 0.05 mm at the central landmarks.
         np.testing.assert_allclose(base[:3,1],fuller[:3,1],atol=.005)
         self.assertAlmostEqual(fuller[3,0]+fuller[4,0],-2.)
-        self.assertGreater(fuller[3,0],base[3,0]+.5)
+        # Full cheeks retain their forward projection without widening the jaw
+        # as much as the other profiles do.
+        gain = fuller[3,0]-base[3,0]
+        self.assertTrue(.36 < gain < .48, gain)
+        self.assertGreater(fuller[3,1],base[3,1]+.07)
+        for profile in faces.PROFILES.keys() - {'oval'}:
+            delta = adjust(face_shape=profile, lower_cheek=1.1)-adjust(face_shape=profile)
+            self.assertAlmostEqual(delta[3,0],.64)
+            self.assertAlmostEqual(delta[3,1],fuller[3,1]-base[3,1])
+
+    def test_oval_with_full_cheeks_and_wide_jaw(self):
+        # Lateral samples from the design head, cheekbone down to chin.
+        p = np.array([[6.31,2.95,165.], [5.55,3.7,160.6],
+                      [5.2,4.7,158.7], [4.5,5.9,157.5]])
+        for sex in ('female','male'):
+            cfg = dict(DEFAULT, sex=sex, face_shape='oval', lower_cheek=1.1,
+                       jaw=1.06, cheeks=1.05, chin_width=1.1)
+            skin = geometry.head_chain('01 Rostro',p,cfg)
+            beard = geometry.head_chain('02 Barba y bigote',p,cfg)
+            np.testing.assert_allclose(skin,beard)
+            ratios = skin[:,0]/skin[0,0]
+            self.assertTrue(np.all(np.diff(ratios)<0),ratios)
+            self.assertTrue(.88 < ratios[1] < .96,ratios)
+            self.assertTrue(.77 < ratios[2] < .88,ratios)
+            self.assertTrue(.68 < ratios[3] < .79,ratios)
 
     def test_lid_rest_only_changes_open_position(self):
         for side, sign in [('Left',1),('Right',-1)]:
