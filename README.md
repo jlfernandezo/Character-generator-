@@ -181,6 +181,7 @@ python scripts/create.py --out retrato --preset ana --finish natural --face-rig 
 ```
 
 Para transferir detalles de piel desde un retrato frontal autorizado, usar `--skin-photo referencia.json` con `--finish natural`. Para obtener el JSON automáticamente, ejecutar `scripts/detect_face.py` según la [guía de puntos y máscara](references/foto.md). Conservar fuera del repositorio la foto y sus datos.
+Para aproximar las proporciones faciales, usar `--fit-face referencia.json --face-rig basic --finish natural` con el JSON completo del detector. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
 
 El acabado natural comparte tres mapas entre el rostro y los labios. El mapa de color añade pigmentación irregular, pecas tenues, pliegues bajo los ojos y estrías en los labios. La semilla fija la distribución de las marcas. Cada nivel usa una copia de la misma imagen a 256, 512 o 1.024 px según los umbrales del pelo. En el motor hay que multiplicar la textura de color por `COLOR_0`, que contiene el tono de piel de la receta. El coste adicional es una textura por personaje, sin materiales nuevos.
 

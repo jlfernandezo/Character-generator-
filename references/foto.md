@@ -49,3 +49,17 @@ python3.12 -m venv .venv-foto
 Omite `--mask piel.png` si no necesitas excluir elementos. El modelo de MediaPipe Face Mesh incluido en esa versión procesa la foto localmente y requiere un solo rostro. El JSON conserva rutas relativas, centros del iris, base nasal, punto medio entre labios y pares de puntos para medir proporciones. El detector no sobrescribe un archivo existente.
 
 Revisa los puntos antes de usar la referencia con `--skin-photo`. La mirada lateral, la barba, los reflejos en anteojos y los gestos pueden desplazar las marcas. Corrige el JSON a mano cuando sea necesario. Guarda el JSON y las fotos fuera del repositorio.
+
+## Ajustar la geometría a la referencia
+
+Para una toma frontal neutra, con la mirada a cámara, usa el JSON completo del detector. Esta segunda etapa funciona en el entorno habitual del generador y solo necesita las medidas del JSON.
+
+```bash
+python -B scripts/create.py --preset mateo --finish natural --face-rig basic --fit-face referencia.json --demo --portrait --triangles 80000 30000 --out ajustado
+```
+
+Añade `--skin-photo referencia.json` para transferir también el pigmento. El ajuste geométrico por sí solo no abre la foto. Es posible partir de una receta existente con `--base` en lugar de un preset. La receta de salida contiene los valores ajustados y se reutiliza sin volver a aplicar el ajuste.
+
+El generador normaliza seis medidas por la separación de los iris y busca una aproximación en proyección frontal ortográfica. Prueba puntos de la cabeza con las mismas deformaciones que usa la malla. Ajusta tamaño ocular, descenso de párpados, ancho y altura nasal, ancho y altura de la boca y longitud del tercio medio. El cambio máximo por ejecución es de 0.055 por control, excepto los párpados, que pueden variar 0.10. Los límites del catálogo siguen vigentes. Si fijas un control en la línea de comandos, por ejemplo `--eye-size 1.0`, queda bloqueado.
+
+El campo `face_fit.changed` del informe enumera los controles modificados. Si la boca está abierta o es muy ancha, `expression_guard` limita el ajuste al tamaño ocular y a la nariz. Es una heurística y puede activarse también en una boca naturalmente ancha. Conserva la forma de la mandíbula y el mentón. Revisa el resultado con expresiones y en tres cuartos. Una sola foto no determina la profundidad de la cara, y la perspectiva de una selfie puede sesgar las medidas.
