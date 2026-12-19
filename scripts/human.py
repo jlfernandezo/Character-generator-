@@ -909,6 +909,7 @@ for i,(el,wr,axis) in enumerate(zip(elbows[:1],[LW,RW],[[.44,.89,.04],[.47,.04,.
   x,y,w,d=rad(z).T;off=.13*sin(3*t+.14*z)+.1*sin(5*t-.11*z)+.23*g((z-dist+2)/1.56)*cos(t*2)+.062*sin(pi*u)-.023
   tube(fuzz,xyz(x+(w+off)*sin(t),y+(d+off)*cos(t),z),[.006,.009,.002],n=4,cap=False)
 
+if recipe.get('vest'):clothes.vest(recipe,tor)
 if recipe.get('scarf'):
  # Two loose turns around whatever the neck wears (collar, hood, turtleneck, coat) and a tail
  # over the chest. Torso section: it follows the build like the garments under it.

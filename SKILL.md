@@ -166,6 +166,7 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | Audífonos de diadema | `--headphones` (`--headphones-color`) | `--no-headphones` |
 | Mascarilla | `--mask` (`--mask-color`) | `--no-mask` |
 | Bufanda | `--scarf` (`--scarf-color`) | `--no-scarf` |
+| Chaleco reflectante (banda y tirantes) | `--vest` (`--vest-color`) | `--no-vest` |
 
 Para elegir un smartphone de una, dos o tres cámaras usa `--smartphone compact`, `standard` o `pro`. El modelo activa el teléfono. Cambia solo la funda con `--case-color 537a83`. La pantalla y las cámaras tienen texturas distintas en detalle bajo y medio.
 
