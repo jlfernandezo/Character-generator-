@@ -341,7 +341,7 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 | `watch` | Reloj | Antebrazo derecho |
 | `jewelry` | Aros y collar | Cabeza y torso superior |
 
-Los lentes, los audífonos, la mascarilla y la bufanda no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
+Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
 
 | Opción | Pieza | Color |
 |---|---|---|
@@ -349,8 +349,20 @@ Los lentes, los audífonos, la mascarilla y la bufanda no son parte de esa lista
 | `--headphones` | Audífonos de diadema. Las copas cubren las orejas medidas y la diadema pasa sobre el peinado | `--headphones-color` |
 | `--mask` | Mascarilla tensa sobre nariz, labios y mentón, con elásticos a las orejas. Se separa más si hay barba según `beard_volume` | `--mask-color` |
 | `--scarf` | Bufanda de dos vueltas sobre lo que lleve el cuello (cuello de camisa, capucha, cuello alto o abrigo) y una punta sobre el pecho | `--scarf-color` |
+| `--vest` | Chaleco reflectante de alta visibilidad sobre la ropa del torso (camisa, polera, sobrecamisa, bomber o abrigo) | `--vest-color` |
 
 Lentes, audífonos y mascarilla pertenecen a la cabeza y se pesan a `Head`. Con `--face-rig basic` la mascarilla no sigue la mandíbula al abrir la boca. La bufanda se deforma como el torso de las prendas y sigue la contextura.
+
+![Chaleco reflectante sobre una sobrecamisa abierta y sobre una camisa](examples/Chaleco/Chaleco.jpg)
+
+`--vest` sigue el diseño de banda y tirantes de un chaleco de clase 2 (EN ISO 20471), el que usan conductores y personal de vía:
+
+- Tela fluorescente amarilla (`d4ec1c`, cambiar con `--vest-color`), sin mangas, con escote en V hasta el esternón y cierre adelante.
+- Dos bandas retrorreflectantes de 5 cm alrededor del torso: la baja a 5 cm del ruedo y 6 cm entre ellas.
+- Dos tirantes de 5 cm que suben por delante, pasan por la mitad del hombro y bajan por la espalda hasta la banda alta.
+- Ribete en el ruedo, el cierre, las sisas y el cuello.
+
+El chaleco mide la ropa ya construida y queda 1 cm por encima, sin bajar nunca de su superficie. Bajo el pecho cae recto y no se ciñe a la cintura. Es la sección `06 Chaleco`: se pesa como el torso de las prendas y sigue la contextura. La norma no fija la posición de los logos ni de las leyendas: no se incluyen.
 
 `--glasses` añade una montura metálica rectangular como pieza de la cabeza (`12 Lentes`, pesada a `Head`). Los aros quedan a 1,2 cm delante de las córneas, el puente sobre la raíz nasal y las patillas siguen el cráneo hasta las orejas. Elegir el color con `--glasses-color 3d5878`. Se modelan en 3D en todos los niveles y no se reducen al simplificar, para que el tubo no se corte: cuestan unos 350 triángulos bajo 15.000 (sección triangular), 660 hasta 30.000 y 950 por encima. No tienen cristal. En el NPC se hornean con el cuerpo, sin oclusión propia.
 

@@ -281,3 +281,124 @@ def tailor(p,t,z,offset,side):
     front = np.sign(cos(t))*inside*(1-np.minimum(abs(fraction),1)**2.3)**(1/2.3)
     h = xyz(side*w*fraction,-.56+.65*taper+front*d,z)
     return p*(1-a[...,None])+h*a[...,None]
+
+
+def vest(r, tor):
+    """Chaleco reflectante de alta visibilidad (EN ISO 20471, clase 2, "banda y tirantes"), sobre lo que lleve el
+    torso: tela fluorescente sin mangas con escote en V y cierre adelante, dos bandas retrorreflectantes de 5 cm
+    alrededor del torso (la baja a 5 cm del ruedo, 6 cm entre ellas) y dos tirantes de 5 cm que suben por delante,
+    pasan sobre los hombros y bajan por la espalda. Mide la ropa ya construida (secciones 04 a 06) para quedar
+    encima con ~0,8 cm de holgura y cae recto desde el pecho, como un chaleco de poliéster."""
+    import geometry as geo
+    from scipy.ndimage import maximum_filter, uniform_filter
+    from scipy.interpolate import RegularGridInterpolator
+    part('06 Chaleco')
+    fluo = 'Alta visibilidad'
+    geo.mat(fluo, r.get('vest_color', 'd4ec1c'), .78, 0, .3)
+    geo.mat('Ribete fluorescente', r.get('vest_color', 'd4ec1c'), .7, 0, .2)
+    geo.mat('Cinta reflectante', 'b3b8bc', .3, .35, .1)
+    cloth = [np.concatenate(v[0]) for (s_, k_), v in geo.meshes.items()
+             if s_[:2] in ('04', '05', '06') and s_ not in ('06 Bufanda', '06 Chaleco') and v[0]]
+    cloth = np.concatenate(cloth)
+    hem, top = 93.0, 151.0
+    cloth = cloth[(cloth[:, 2] > hem - 3) & (cloth[:, 2] < top + 3)]
+    # radio de la ropa respecto del eje del torso, por angulo y altura (celdas de 2 grados y 1 cm)
+    zs = np.arange(hem - 2, top + 3, 1.0)
+    ts = np.linspace(-pi, pi, 181)
+    c = tor(cloth[:, 2])
+    ang = np.arctan2(cloth[:, 0] - c[:, 0], cloth[:, 1] - c[:, 1])
+    rad = np.hypot(cloth[:, 0] - c[:, 0], cloth[:, 1] - c[:, 1])
+    ti = np.clip(np.round((ang + pi) / (2 * pi) * 180).astype(int), 0, 180)
+    zi = np.clip(np.round(cloth[:, 2] - zs[0]).astype(int), 0, len(zs) - 1)
+    R = np.zeros((len(zs), 181))
+    np.maximum.at(R, (zi, ti), rad)
+    R[:, 0] = R[:, -1] = np.maximum(R[:, 0], R[:, -1])
+    R = maximum_filter(R, size=(3, 5), mode=('nearest', 'wrap'))
+    # celdas vacias: el torso con la holgura de una prenda
+    tt, zz = np.meshgrid(ts, zs)
+    x, y, w, d = np.moveaxis(tor(zz), -1, 0)
+    R = np.where(R > 0, R, np.hypot(w * sin(tt), d * cos(tt)) + 1.5)
+    # cae recto desde el pecho (118 cm): bajo el pecho no se ciñe a la cintura
+    chest = R[np.searchsorted(zs, 118.0)]
+    below = zs < 118
+    R[below] = np.maximum(R[below], chest[None, :] * (.985 - .0012 * (118 - zs[below, None])))
+    # tela de poliester algo rigida: no copia los pliegues de abajo, pero nunca queda dentro de la ropa
+    rough = R
+    for _ in range(3):
+        R = uniform_filter(R, size=(5, 9), mode=('nearest', 'wrap'))
+    R = uniform_filter(np.maximum(R, rough), size=(3, 3), mode=('nearest', 'wrap'))
+    R = np.maximum(R, rough) + 1.0
+    field = RegularGridInterpolator((zs, ts), R)
+
+    def at(t, z, out=0.0):
+        t = np.arctan2(sin(t), cos(t))
+        cx, cy = np.moveaxis(tor(z), -1, 0)[:2]
+        rr = field(np.stack(np.broadcast_arrays(z, t), -1)) + out
+        return xyz(cx + rr * sin(t), cy + rr * cos(t), z)
+
+    # cierre adelante: casi junto bajo el pecho (abrojo), escote en V hasta el cuello
+    def opening(z):
+        return .025 + .52 * np.clip((z - 131) / (top - 131), 0, 1) ** 1.25
+
+    za, zb = 126.0, 146.0                                     # sisa: de la axila al hombro
+    def armhole(z):
+        q = np.clip(1 - ((z - (za + zb) / 2) / ((zb - za) / 2)) ** 2, 0, 1)
+        return .8 * np.sqrt(q)
+
+    def neck(t):
+        return top - 3.2 * np.maximum(cos(t), 0) ** 2         # mas bajo adelante
+
+    u = L(0, 1, 44)[None, :]
+    for s in (-1, 1):
+        flip = s > 0
+        # 1) cuerpo bajo la sisa
+        z = L(hem, za, 34)[:, None]
+        o = opening(z)
+        low = at(s * (o + (pi - o) * u), z)
+        grid(fluo, low, False, False, flip)
+        # 2) tiras de adelante y de atras alrededor de la sisa
+        z = L(za, zb, 22)[:, None]
+        o, a = opening(z), armhole(z)
+        front = at(s * (o + (pi / 2 - a - o) * u), z)
+        back = at(s * (pi / 2 + a + (pi / 2 - a) * u), z)
+        grid(fluo, front, False, False, flip)
+        grid(fluo, back, False, False, flip)
+        # 3) canesu sobre el hombro hasta el cuello
+        v = L(0, 1, 12)[:, None]
+        o = opening(zb)
+        tau = o + (pi - o) * u
+        zz = zb + (neck(tau) - zb) * v
+        oz = opening(zz)
+        tau = oz + (pi - oz) * u
+        yoke = at(s * tau, zz)
+        grid(fluo, yoke, False, False, flip)
+        # ribete en todos los bordes
+        edge = .34
+        tube('Ribete fluorescente', low[0], edge, n=7)
+        tube('Ribete fluorescente', np.concatenate([low[:, 0], front[1:, 0], yoke[1:, 0]]), edge, n=7)
+        tube('Ribete fluorescente', yoke[-1], edge, n=7)
+        tube('Ribete fluorescente', np.concatenate([front[:, -1], back[::-1, 0][1:]]), edge, n=7)
+        # bandas retrorreflectantes de 5 cm alrededor del torso
+        tape = 'Cinta reflectante'
+        for z0 in (hem + 5, hem + 16):
+            z = L(z0, z0 + 5, 6)[:, None]
+            o = opening(z) + .03
+            grid(tape, at(s * (o + (pi - o) * u), z, .45), False, False, flip)
+        # tirante: sube por delante, pasa por la mitad del hombro y baja por la espalda
+        tf = .6
+        knots = [(tf, hem + 21), (tf, 138.0), (tf + .22, 145.0), (pi / 2, 148.2), (pi - tf - .22, 145.0),
+                 (pi - tf, 138.0), (pi - tf, hem + 21)]
+        k = np.array(knots)
+        sl = np.r_[0, np.cumsum(np.hypot(np.diff(k[:, 0]) * 15, np.diff(k[:, 1])))]
+        sp = L(0, sl[-1], 70)
+        tc, zc = PC(sl, k[:, 0])(sp), PC(sl, k[:, 1])(sp)
+        P = at(s * tc, zc, .47)
+        T = np.gradient(P, axis=0)
+        eps = 1e-3
+        dt = at(s * (tc + eps), zc, .47) - P
+        dz = at(s * tc, zc + eps, .47) - P
+        N = np.cross(dt, dz) * s
+        B = np.cross(T, N)
+        B /= np.linalg.norm(B, axis=1, keepdims=True)
+        rib = P[None] + B[None] * L(-2.5, 2.5, 5)[:, None, None]
+        grid(tape, rib, False, False, flip)
