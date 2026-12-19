@@ -124,6 +124,33 @@ class Shooting(unittest.TestCase):
                 np.testing.assert_allclose(v[0], out[k][0], atol=1e-9, err_msg=k)
             self.assertEqual('LeftHand' in out, not one_hand)
 
+    def test_nothing_in_front_of_the_lens(self):
+        """Ningún punto de las manos (muñeca, palma y dedos extendidos, sin la flexión que los acerca a la palma)
+        delante del objetivo mientras dispara."""
+        cm = self.cm
+        names = [n for n in self.bones if n.startswith(('Left', 'Right')) and any(k in n for k in ('Hand', 'Index', 'Middle', 'Ring', 'Little', 'Thumb'))]
+        for f in (45, 54, 70):
+            out, _ = cm.pose(self.bones, self.rest, self.target, f, False)
+            p, q, _ = cm.camera_at(self.rest, self.target, f)
+            for side in ('Left', 'Right'):
+                # rotación global de la mano: brazo, antebrazo y mano compuestos
+                R = out[side+'UpperArm'][0]@out[side+'LowerArm'][0]@out[side+'Hand'][0]
+                wrist = self._wrist(out, side)
+                for n in names:
+                    if not n.startswith(side):
+                        continue
+                    for pt in self.bones[n][:2]:
+                        local = q.T@(wrist+R@(pt-self.bones[side+'Hand'][0])-p)
+                        radial = np.hypot(*(local-cm.LENS_AXIS)[[0, 2]])
+                        self.assertFalse(local[1] > cm.LENS_FRONT-.5 and radial < 3.6, (f, n, local.round(1)))
+
+    def _wrist(self, out, side):
+        b = self.bones
+        R1 = out[side+'UpperArm'][0]
+        R2 = R1@out[side+'LowerArm'][0]
+        sh, el, wr = (b[side+k][0] for k in ('UpperArm', 'LowerArm', 'Hand'))
+        return sh+R1@(el-sh)+R2@(wr-el)
+
     def test_rests_on_the_chest_between_shots(self):
         for f in (1, 140):
             p, q, up = self.cm.camera_at(self.rest, self.target, f)

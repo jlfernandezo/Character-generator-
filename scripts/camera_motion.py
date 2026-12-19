@@ -7,7 +7,7 @@ siguen a la cámara cuadro a cuadro.
 En el marco del generador (cm, izquierda +X, adelante +Y, arriba +Z), como mobile_motion. El hueso Camera lleva la
 cámara del pecho al ojo derecho, nivelada, con el visor a 2 cm del ojo y la pantalla junto a la nariz. La mano derecha
 toma la empuñadura (palma contra su lado, índice sobre el disparador, pulgar atrás); la izquierda sostiene el objetivo
-desde abajo, palma arriba. Dos disparos y vuelta al pecho. Si el personaje lleva teléfono en la izquierda, dispara con
+desde abajo, palma arriba, con los dedos rodeando el anillo de zoom (nada delante del objetivo). Dos disparos y vuelta al pecho. Si el personaje lleva teléfono en la izquierda, dispara con
 una mano y la izquierda queda en reposo. 145 cuadros a 24 fps; el último igual al primero.
 """
 import math
@@ -22,8 +22,15 @@ SHOTS = ((52, 56), (68, 72))                  # cuadros en que el índice baja y
 # En ejes de la cámara (X ancho, Y hacia el objetivo, Z arriba; origen en el centro del cuerpo)
 EYEPIECE = A([.3, -3.3, 4.05])
 RIGHT_PALM = A([-7.35, 1.1, -.7])               # contra el lado de la empuñadura
-LEFT_PALM = A([.6, 5.6, -5.25])                 # bajo el anillo de zoom
+# Mano izquierda: palma bajo el costado izquierdo del objetivo (40 grados desde abajo), mirando a su eje, a la altura
+# del anillo de zoom; los dedos lo rodean por debajo hacia la derecha y el pulgar va por su costado izquierdo, fuera
+# del cono del cristal
+LEFT_PALM = A([.6+5.2*math.sin(math.radians(40)), 3.2, -.2-5.2*math.cos(math.radians(40))])   # punto de la palma dentro de la mano: ~1,8 cm bajo la piel
+LEFT_NORMAL = A([-math.sin(math.radians(40)), 0., math.cos(math.radians(40))])
 RELIEF = 2.0                                    # visor a 2 cm del ojo
+LEFT_FINGERS = A([-.77, .15, -.64])
+LENS_FRONT = 9.62                               # frente del objetivo (cristal) en ejes de la cámara
+LENS_AXIS = A([.6, 0., -.2])
 
 
 def hand_frame(bones, side):
@@ -103,8 +110,8 @@ def pose(bones, rest, target, f, one_hand):
     wrist = p+q@RIGHT_PALM-F1[:, 0]*length
     out.update(reach(bones, 'Right', wrist, rot, hold, A([-.55, -.35, -1.])))
     if not one_hand:
-        d = q@unit(A([-.3, .95, .1]))
-        F1 = target_frame('Left', d, q@Z)
+        d = q@unit(LEFT_FINGERS)
+        F1 = target_frame('Left', d, q@LEFT_NORMAL)
         F0 = hand_frame(bones, 'Left')
         rot = F1@F0.T
         length = np.linalg.norm(bones['LeftHand'][1]-bones['LeftHand'][0])

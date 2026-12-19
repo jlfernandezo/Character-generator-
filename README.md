@@ -390,7 +390,7 @@ Con la cámara, el GLB trae el clip `Tomar_foto` (sin él, `--camera-action none
 3. Encuadra y dispara dos veces con el índice (52–56 y 68–72).
 4. La baja (86–108) y recién entonces la suelta (108–124).
 
-La mano derecha sostiene la empuñadura: palma contra su lado, índice sobre el disparador y pulgar atrás. La izquierda sostiene el objetivo desde abajo, con la palma hacia arriba. Mientras la sostiene, las manos siguen a la cámara cuadro a cuadro. Al tomarla y soltarla, cada muñeca pasa por delante del cuerpo y el brazo se resuelve en cada cuadro. Si el personaje lleva teléfono en la izquierda, dispara con una mano.
+La mano derecha sostiene la empuñadura: palma contra su lado, índice sobre el disparador y pulgar atrás. La izquierda sostiene el objetivo desde abajo y a la izquierda: los dedos lo rodean por debajo y el pulgar va por su costado, así nada queda delante del cristal. Mientras la sostiene, las manos siguen a la cámara cuadro a cuadro. Al tomarla y soltarla, cada muñeca pasa por delante del cuerpo y el brazo se resuelve en cada cuadro. Si el personaje lleva teléfono en la izquierda, dispara con una mano.
 
 La cámara va en su propio hueso, `Camera`, hijo de `UpperChest` (`camara` con `--rig sms2`). El esqueleto pasa de 53 a 54 huesos. La correa sigue a la cámara cerca de los ojales y al pecho desde unos 22 cm. Las animaciones que no mueven `Camera` la dejan colgada en el pecho. Con `--rig sms2` el clip no se exporta: los clips de SMS2 los agrega su `mocap.py`.
 
