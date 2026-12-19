@@ -44,7 +44,9 @@ class Sms2Rig(unittest.TestCase):
         sys.path.insert(0, str(ROOT/'tests'))
         from test_joints import character
         bones, _, _ = character()
-        self.assertEqual(set(preset['bones']), set(bones))
+        self.assertEqual(set(preset['bones'])-{'Camera'}, set(bones))           # Camera: solo con --camera
+        self.assertEqual(preset['parents'][preset['bones']['Camera']], preset['bones']['UpperChest'])
+        bones = {**bones, 'Camera': (None, None, 'UpperChest')}
         self.assertEqual(sorted(preset['bones'].values()), sorted(preset['parents']))
         for ours, (_, _, parent) in bones.items():
             self.assertEqual(preset['parents'][preset['bones'][ours]], preset['bones'][parent] if parent else None)

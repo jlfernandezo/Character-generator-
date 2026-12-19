@@ -60,6 +60,11 @@ def weights(section,points,bones):
     prefix=section[:2];side='Left' if section.endswith(' L') else 'Right'
     one=np.ones(len(z));w={}
     if section.startswith('ACC/'):
+        if section.startswith('ACC/camera/UpperChest/neck'):
+            # la correa sigue a la cámara cerca de los ojales y al pecho desde ~22 cm
+            near=np.linalg.norm(points-bones['Camera'][0],axis=1)
+            blend=ramp((22-near)/14)
+            return {'UpperChest':1-blend,'Camera':blend}
         if section.startswith('ACC/purse/Chest/'):
             blend=ramp((z-99)/32)
             return {'Hips':1-blend,'Chest':blend}

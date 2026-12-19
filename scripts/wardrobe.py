@@ -126,7 +126,9 @@ def camera(recipe):
     Cuerpo de ~14 x 10,5 x 7,7 cm con empuñadura de goma a la derecha de quien la usa (-X), joroba del pentaprisma con
     zapata, dial de modos, disparador, pantalla y visor atrás, y un objetivo 18-55 mm de ~6,8 cm de diámetro con anillos
     de zoom y de enfoque estriados. Cuelga de una correa de 3,5 cm que da la vuelta al cuello sobre la ropa; el peso del
-    objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen. Todo se pesa a UpperChest."""
+    objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen. La cámara va en su propio hueso
+    (Camera, hijo de UpperChest) para que el gesto de fotografiar la lleve al ojo; la correa pasa del pecho a ese hueso
+    cerca de los ojales."""
     body = mat('Policarbonato negro', '1d1e21', .46, 0, .22)
     rubber = mat('Goma texturada', '151618', .82, 0, .5)
     metal = mat('Metal oscuro', '3b3e43', .34, .65)
@@ -150,7 +152,8 @@ def camera(recipe):
     rear = (local@tilt.T)[:, 1].min()
     yc = max(front(x, zc+z, 2.5) for x in (-5, 0, 5) for z in (-5, -2, 1)) + .35 - rear
     origin = A([0.0, yc, zc])
-    geo.part('ACC/camera/UpperChest/body', origin, tilt)
+    geo.part('ACC/camera/Camera/body', origin, tilt)
+    geo.CAMERA.update(origin=origin.tolist(), tilt=tilt.tolist())
 
     def box(k, c, r, q=.32, m=geo.I, n=24, h=13):
         ball(k, c, r, m, n=n, h=h, q=q)

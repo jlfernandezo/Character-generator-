@@ -30,7 +30,7 @@ def measure_rest(joints, stature, phone=False):
  return {k:round(float(v),2) for k,v in dict(upper_arm=upper,forearm=lower,thigh=thigh,
          shin=shin,hip_height=joints['Hips'][1],wrist_height=joints['LeftHand'][1]).items()}
 
-def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()):
+def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=(),camera_action=None):
  raw=path.read_bytes()
  magic,ver,size,n,kind=struct.unpack_from('<4s4I',raw)
  if (magic,ver,size,kind)!=(b'glTF',2,len(raw),0x4E4F534A):raise ValueError('Cabecera GLB')
@@ -96,7 +96,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
    if node['name'].startswith('ACC/'):
     _,item,bone,area=node['name'].split('/',3)
     used={nodes[joints[k]]['name'] for k in np.unique(j[w>0])}
-    check(used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
+    check(used<={bone,"Camera"} if item=="camera" else used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
     amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' else 'texture'))
     amount['triangles']+=len(ix)//3
     mat=doc['materials'][p['material']]
@@ -113,7 +113,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
  check(len(groom_sources)<=1 and not groom_sources.intersection(atlas_sources),'atlas de vello')
  check(0<total<=cap,'presupuesto excedido '+str(total))
  face_bones=('Jaw','LeftEye','RightEye');rigged=any(b in hierarchy for b in face_bones)
- check(len(hierarchy)==(56 if rigged else 53) and hierarchy.get('Hips')=='Root' and hierarchy.get('Head')=='Neck','jerarquía')
+ check(len(hierarchy)==(56 if rigged else 53)+('Camera' in hierarchy) and hierarchy.get('Hips')=='Root' and hierarchy.get('Head')=='Neck','jerarquía')
  if rigged:
   check(all(hierarchy.get(b)=='Head' for b in face_bones),'huesos faciales bajo Head')
   skin=morphs.get('01 Rostro · Piel',[])
@@ -131,10 +131,11 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
  expected={'pose_'+c for c in clips}|({'Prueba_movimiento'} if demo else set())
  mobile={'read':'Leer_telefono','browse':'Usar_telefono'}.get(phone_action)
  if mobile:expected.add(mobile)
+ if camera_action=='shoot':expected.add('Tomar_foto')
  check(names==expected,'clips distintos de lo pedido '+str(sorted(names)))
  for animation in doc.get('animations',[]):
   # The phone action has its own channel and duration checks in mobile_motion.
-  if mobile and animation.get('name')==mobile:continue
+  if mobile and animation.get('name')==mobile or animation.get('name')=='Tomar_foto':continue
   if animation.get('name')!='Prueba_movimiento':
    targets={nodes[ch['target']['node']]['name'] for ch in animation['channels']}
    check({'LeftIndexProximal','RightIndexProximal','LeftHand','RightThumbDistal'}<=targets,'clip de mano incompleto '+animation['name'])

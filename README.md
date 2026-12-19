@@ -381,6 +381,21 @@ En los niveles medio y bajo la cámara y los dos tramos de la correa son recorte
 
 ![Cámara réflex: tres cuartos, perfil, espalda y nivel de 20.000 triángulos](examples/Camara/Camara.jpg)
 
+#### Tomar fotos
+
+Con la cámara, el GLB trae el clip `Tomar_foto` (sin él, `--camera-action none`). Dura 6 segundos, 145 cuadros a 24 fps, y el último es igual al primero:
+
+1. Toma la cámara en el pecho con las dos manos (cuadros 4–17).
+2. La sube al ojo derecho (17–38). Queda nivelada, con el visor a 2 cm del ojo y la pantalla junto a la nariz.
+3. Encuadra y dispara dos veces con el índice (52–56 y 68–72).
+4. La baja (86–108) y recién entonces la suelta (108–124).
+
+La mano derecha sostiene la empuñadura: palma contra su lado, índice sobre el disparador y pulgar atrás. La izquierda sostiene el objetivo desde abajo, con la palma hacia arriba. Mientras la sostiene, las manos siguen a la cámara cuadro a cuadro. Al tomarla y soltarla, cada muñeca pasa por delante del cuerpo y el brazo se resuelve en cada cuadro. Si el personaje lleva teléfono en la izquierda, dispara con una mano.
+
+La cámara va en su propio hueso, `Camera`, hijo de `UpperChest` (`camara` con `--rig sms2`). El esqueleto pasa de 53 a 54 huesos. La correa sigue a la cámara cerca de los ojales y al pecho desde unos 22 cm. Las animaciones que no mueven `Camera` la dejan colgada en el pecho. Con `--rig sms2` el clip no se exporta: los clips de SMS2 los agrega su `mocap.py`.
+
+![Tomar_foto: reposo, tomarla, subirla, foto, bajarla y soltarla, de frente y de perfil](examples/Camara/Tomar_foto.jpg)
+
 Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
 
 | Opción | Pieza | Color |

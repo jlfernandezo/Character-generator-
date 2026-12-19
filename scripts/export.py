@@ -196,7 +196,7 @@ def face_setup(ob,s,k):
     block=ob.shape_key_add(name=name,from_mix=False);block.data.foreach_set('co',(co+live[name]).astype(np.float32).ravel());block.value=0
  return {'Jaw':weight,'Head':1-weight}
 rig.seat_phone(parts,scale,recipe)
-bones=rig.skeleton(hand['joints'],recipe,face)
+bones=rig.skeleton(hand['joints'],recipe,face,hand.get('camera'))
 arm=rig.rig_scene(root,bones,scale)
 if 'nedo' in recipe:drape.clear_layers(parts,scale[2],drape_report)
 extra_weights=asset_fit.transfer(parts,scale,bones,refs) if reports else {}
@@ -257,10 +257,14 @@ if mobile:
  import mobile_motion
  motion=mobile_motion.animate(arm,bones,scale,parts,recipe,recipe['phone_action'])
  Path('mobile.json').write_text(json.dumps(motion))
+shooting=recipe.get('camera_action')=='shoot'
+if shooting:
+ import camera_motion
+ Path('camera.json').write_text(json.dumps(camera_motion.animate(arm,bones,scale,parts,recipe,frames,hand['camera'])))
 if 'nedo' in recipe:drape.audit(parts,drape_report,demo,scale[2])
 if reports:asset_fit.inspect_fit(parts,reports,demo)
 portrait.paint(parts,recipe['seed'],natural)
-bpy.ops.export_scene.gltf(filepath=os.path.abspath(fn+'.glb'),export_format='GLB',export_yup=True,export_materials='EXPORT',export_skins=True,export_morph=True,export_animations=demo or bool(clips),export_def_bones=False,export_animation_mode='ACTIONS')
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(fn+'.glb'),export_format='GLB',export_yup=True,export_materials='EXPORT',export_skins=True,export_morph=True,export_animations=demo or bool(clips) or shooting,export_def_bones=False,export_animation_mode='ACTIONS')
 import joints
 arm['joint_limits']=json.dumps(joints.table(joints.from_glb(skeleton,fn+'.glb',recipe['joint_laxity']),recipe['joint_laxity']),separators=(',',':'))
 portrait.fibers(parts)

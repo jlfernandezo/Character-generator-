@@ -6,7 +6,7 @@ from anatomy import arms, legs, fit_arm, PALM, head_size, spine_offset, design_h
 import numpy as np
 A=np.array
 
-def skeleton(digits,recipe,face=None):
+def skeleton(digits,recipe,face=None,camera=None):
     bones={}
     def bone(name,head,tail,parent):
         bones[name]=(A(head,float),A(tail,float),parent)
@@ -42,6 +42,10 @@ def skeleton(digits,recipe,face=None):
         bone(side+'LowerLeg',knee,ankle,side+'UpperLeg')
         bone(side+'Foot',ankle,toe,side+'LowerLeg')
         bone(side+'Toes',toe,tip,side+'Foot')
+    if camera:
+        # Cámara colgada: hueso libre bajo el pecho, de su centro hacia el objetivo.
+        o=A(camera['origin'],float);t=A(camera['tilt'],float)
+        bone('Camera',o,o+t@A([0.,8.,0.]),'UpperChest')
     return bones
 
 

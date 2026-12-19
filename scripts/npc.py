@@ -100,7 +100,8 @@ def verify(path, level_path, cap, level_report, rig=None):
     if rig:
         preset = json.loads(rig_preset(rig).read_text(encoding='utf8'))
         names = {n['name'] for n in doc['nodes']}
-        check(set(mine) == set(preset['parents']), 'huesos distintos del esqueleto '+rig)
+        optional = {'camara'} - set(mine)                 # solo con --camera
+        check(set(mine) == set(preset['parents'])-optional, 'huesos distintos del esqueleto '+rig)
         parent = {c: i for i, n in enumerate(doc['nodes']) for c in n.get('children', [])}
         for i, node in enumerate(doc['nodes']):
             if node['name'] in preset['parents']:

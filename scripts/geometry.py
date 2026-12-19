@@ -72,6 +72,7 @@ def loft(k,P,n=64,h=48,q=1,deform=None,cap=True):
  grid(k,p,True,cap,True)
 
 digits=[];dorsal=[];hand_frame={}
+CAMERA={}  # cámara colgada: centro y giro en reposo (wardrobe.camera), para su hueso
 FACE={}  # face rig data: landmarks, jaw weights, morph deltas (empty without the rig)
 
 def head_pre(s,v,recipe):
@@ -98,7 +99,7 @@ def surfaces(config,limit):
  """Yield the exact rest surfaces before topology reduction and texture baking."""
  global rng,R,meshes,mats,recipe,budget
  meshes={};mats={};recipe={**{k:v[0] for k,v in GARMENTS.items()},**config};budget=limit
- groom.UV.clear();digits.clear();dorsal.clear();hand_frame.clear();FACE.clear()
+ groom.UV.clear();digits.clear();dorsal.clear();hand_frame.clear();FACE.clear();CAMERA.clear()
  rng=np.random.default_rng(recipe['seed']);R=rng.uniform
  part('00')
  import runpy
@@ -160,4 +161,4 @@ def build(config,limit,destination,source=None,photo_pbr=.8):
   if source:
    import photo_skin
    photo_skin.bake(source,data,Path(destination).parent,photo_pbr)
- with gzip.open(destination,'wt',compresslevel=1) as file:json.dump([recipe,mats,data,dict(joints=digits,dorsal=dorsal,frame=hand_frame),uv,FACE],file,separators=(',',':'))
+ with gzip.open(destination,'wt',compresslevel=1) as file:json.dump([recipe,mats,data,dict(joints=digits,dorsal=dorsal,frame=hand_frame,camera=CAMERA),uv,FACE],file,separators=(',',':'))

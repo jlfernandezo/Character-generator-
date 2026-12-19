@@ -45,7 +45,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'assets','nedo','smartphone','case_color','phone_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -89,6 +89,12 @@ def recipe(args):
   c.pop('smartphone',None)
   c.pop('case_color',None)
   c.pop('phone_action',None)
+ # La cámara colgada trae el gesto de fotografiar (clip Tomar_foto) salvo --camera-action none.
+ if c['camera']:
+  c['camera_action']=getattr(args,'camera_action',None) or c.get('camera_action','shoot')
+  if c['camera_action'] not in ('shoot','none'):raise ValueError('Acción de cámara no válida')
+ elif getattr(args,'camera_action',None)=='shoot':raise ValueError('--camera-action shoot requiere --camera')
+ else:c.pop('camera_action',None)
  fabric.configure(c,args)
  validate(c)
  if type(c['seed'])!=int or not 0<=c['seed']<=2**32-1:raise ValueError('Semilla fuera de rango')
@@ -108,6 +114,7 @@ def main():
  ap.add_argument('--list-controls',action='store_true',help='Mostrar los controles anatómicos y sus límites')
  ap.add_argument('--list-outfits',action='store_true',help='Mostrar conjuntos y cortes')
  ap.add_argument('--outfit',choices=OUTFITS,help='Aplicar el conjunto antes de las prendas y colores individuales')
+ ap.add_argument('--camera-action',choices=('shoot','none'),help='Con --camera: incluir (shoot, por defecto) o no el clip Tomar_foto')
  ap.add_argument('--phone-action',choices=('read','browse','hold'),help='Leer, deslizar y tocar con el pulgar o solo sostener el teléfono')
  ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono en la mano izquierda')
  ap.add_argument('--case-color',help='Color de la funda RRGGBB')
@@ -247,7 +254,7 @@ def main():
    skeleton=json.loads((tmp/'skeleton.json').read_text())
    limits=joints.embed(skeleton,tmp/(stem+'.glb'),c['joint_laxity'])
    kit_names=[m for k in kits.get(stem,{}).get('controls',{}).values() for m in k['morphs']]
-   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'),kit=kit_names)
+   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'),kit=kit_names,camera_action=c.get('camera_action'))
    if c.get('assets'):
     fit=json.loads((tmp/'fit.json').read_text())
     if set(fit)!=set(report['external']):raise ValueError('Faltan recursos externos en GLB')
@@ -258,6 +265,10 @@ def main():
    report['hands']['warnings']=[w for clip in clips.values() for k in clip['keys'] for w in k.get('warnings',[])]
    report['clothes']={k:c[k] for k in GARMENTS}
    if c['phone']:report['smartphone']=dict(model=c['smartphone'],case_color=c.get('case_color',MODELS[c['smartphone']][1]))
+   if c.get('camera_action')=='shoot':
+    from camera_motion import check_export as camera_check
+    report['camera']=json.loads((tmp/'camera.json').read_text())
+    report['camera']['clips']=camera_check(tmp/(stem+'.glb'),report['camera'])
    if c.get('phone_action') in ('read','browse'):
     report['smartphone'].update(json.loads((tmp/'mobile.json').read_text()))
     from mobile_motion import check_export

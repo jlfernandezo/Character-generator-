@@ -39,7 +39,7 @@ import hand as H
 
 SCHEMA = 'character-joint-limits'
 VERSION = 1
-FREE = ('Root', 'Hips')
+FREE = ('Root', 'Hips', 'Camera')
 I3 = np.eye(3)
 FRONT = np.array([0., 0., 1.])
 UP = np.array([0., 1., 0.])
