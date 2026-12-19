@@ -619,7 +619,9 @@ arm.data.pose_position = 'POSE'
 if PREVIEW:
     sc.frame_set(1)
     sc.cycles.samples = 24
-    sc.cycles.use_denoising = True
+    # Some Blender builds ship Cycles without the CPU denoiser.
+    import _cycles
+    sc.cycles.use_denoising = bool(getattr(_cycles, "with_openimagedenoise", False))
     for o in sc.objects:
         if o.type == 'MESH':
             o.hide_render = o not in bodies+extra and not o.name.startswith('Fondo')
