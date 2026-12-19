@@ -27,6 +27,25 @@ El color y el relieve se proyectan desde una versión de 100.000 triángulos de 
 - El informe `*-control.json` guarda en `npc` los triángulos, las llamadas de dibujo, los materiales, el tamaño de textura y la cobertura del atlas. La verificación compara el reposo con el nivel y revisa UV, pesos, suelo, clips y texturas.
 - En Godot el mapa ORM se importa como oclusión y rugosidad. Si la escena usa SSAO, revisar que los pliegues no queden demasiado oscuros. Para muchos NPC conviene compartir el material de pelo entre instancias del mismo personaje.
 
+### Pasajeros para SMS2
+
+`--rig sms2` exporta el NPC con el esqueleto de los pasajeros del simulador SMS2, el rig game engine de MakeHuman. Usa sus 53 nombres (`pelvis`, `spine_01`, `hand_l`, `ball_r`…), su jerarquía y los ejes de reposo de cada hueso: la palma es −X de `hand_l` y los dedos se cierran girando en −X. El nodo del esqueleto se llama `Esqueleto` y el personaje mira hacia +Y en Blender. El cuerpo queda en las mallas `piel`, `ropa`, `zapatos` y `pelo`, más `cejas` y `accesorios` si hay recortes. Todas comparten el material horneado.
+
+```sh
+python -B scripts/create.py --preset tomas --npc --rig sms2 --triangles 8000 --out pasajeros
+cp pasajeros/Tomas-8000-npc.glb ../SMS2/game/assets/people/persona_16.glb
+blender -b -P ../SMS2/tools/people/mocap.py -- ../SMS2/tools/people/cmu ../SMS2/game/assets/people persona_16
+```
+
+![El mismo clip en un pasajero de SMS2 y en un NPC generado](examples/NPC/SMS2-poses.jpg)
+
+El GLB sale sin animaciones. `tools/people/mocap.py` de SMS2 le agrega los 11 clips de captura de movimiento, incluidos caminar, sentarse, sentado con celular y teléfono en la oreja. En Godot 4.5.1 se probaron `reposo`, `celular`, `telefono` y `sentado2`. La palma izquierda apunta igual que en `persona_02`. La distancia de la mano a la cabeza difiere de 1 a 13 cm según la estatura y las proporciones. Requiere el esqueleto del cuerpo, sin `--face-rig basic`. Los límites articulares no se incluyen porque usan los nombres y ejes del generador.
+
+Pendiente del lado de SMS2:
+- `sentado-loop` lo crea `build_people.py`, no `mocap.py`. `passengers.gd` lo pide al terminar de sentarse. Usar `sentado2-loop` como respaldo o generarlo aparte.
+- `passenger_poses.gd` tiene en `APOYO` una altura de apoyo por modelo. Medir y agregar la de cada pasajero nuevo.
+- Son seis llamadas de dibujo, como los modelos actuales, con un tercio de los triángulos y una sola textura. Para bajar a dos, unir las mallas después de `mocap.py`, conservando `pelo` si se usa el cambio de peinado.
+
 ## Smartphones
 
 ### Animar el uso del teléfono

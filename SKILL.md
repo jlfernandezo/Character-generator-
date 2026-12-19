@@ -145,6 +145,7 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | `--triangles` | Uno o varios máximos enteros por personaje completo, sin separadores. Cada máximo genera un archivo independiente |
 | `--samples` | Muestras del render. Usar 4 para inspección rápida y 24 o más para presentación |
 | `--npc`, `--npc-texture` | GLB de juego por nivel con un material horneado desde 100.000 triángulos. Admite límites desde 4000. Textura de 512, 1024 o 2048 px |
+| `--rig sms2` | Con `--npc`: esqueleto, ejes y mallas (`piel`, `ropa`, `zapatos`, `pelo`) de los pasajeros de SMS2. Después correr `tools/people/mocap.py` de SMS2 para los clips |
 
 ## Rig facial opcional
 

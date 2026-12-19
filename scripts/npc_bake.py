@@ -1,18 +1,27 @@
 """Bake a game NPC from a generated level: one opaque skinned mesh with one material.
 
 Run inside Blender on a level .blend written by export.py:
-  blender -b Nivel.blend -P npc_bake.py -- salida.glb fuente.blend 1024 [render.png]
+  blender -b Nivel.blend -P npc_bake.py -- salida.glb fuente.blend 1024 [render.png] [--rig esqueleto.json]
 
 The colour, normals and roughness come from the source level (usually 100k) projected
 onto the low mesh, so folds, seams and facial relief survive the decimation. Ambient
 occlusion is baked on the low mesh itself. Alpha-tested parts (hair cards, accessory
 atlas) keep their own textures and become one extra mesh each.
+
+With --rig (presets/sms2_rig.json) the bones take the names, hierarchy and rest axes
+of another game's skeleton and the body is split into the meshes that game looks up
+by name (piel, ropa, zapatos, pelo), all sharing the one baked material.
 """
 import bpy, sys, os, math, json, re
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 args = sys.argv[sys.argv.index('--')+1:]
+RIG = None
+if '--rig' in args:
+    i = args.index('--rig')
+    RIG = json.load(open(args[i+1], encoding='utf8'))
+    del args[i:i+2]
 OUT, SOURCE, SIZE = args[0], args[1], int(args[2])
 PREVIEW = args[3] if len(args) > 3 else ''
 HEAD = 2.6
@@ -495,17 +504,32 @@ group.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketF
 settings = nodes.new('ShaderNodeGroup')
 settings.node_tree = group
 link(sep.outputs['Red'], settings.inputs['Occlusion'])
-select(pieces, face)
-bpy.ops.object.join()
-body = face
-body.name = body.data.name = 'NPC · cuerpo'
-mesh = body.data
-mesh.materials.clear()
-mesh.materials.append(mat)
-for layer in [l for l in mesh.uv_layers if l.name != 'NPC']:
-    mesh.uv_layers.remove(layer)
-for attr in list(mesh.color_attributes):
-    mesh.color_attributes.remove(attr)
+
+
+def tidy(ob):
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    for layer in [l for l in ob.data.uv_layers if l.name != 'NPC']:
+        ob.data.uv_layers.remove(layer)
+    for attr in list(ob.data.color_attributes):
+        ob.data.color_attributes.remove(attr)
+
+
+# One mesh, or with --rig one mesh per name the game looks up. Same material for all.
+groups = {}
+for o in pieces:
+    region = key(o)[0][:2]
+    name = next((m for m, regions in RIG['meshes'].items() if region in regions), 'ropa') if RIG else 'NPC · cuerpo'
+    groups.setdefault(name, []).append(o)
+bodies = []
+for name, objs in groups.items():
+    select(objs, objs[0])
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    ob.name = ob.data.name = name
+    tidy(ob)
+    bodies.append(ob)
 
 # Alpha-tested parts: one mesh per material.
 masked = {}
@@ -517,7 +541,10 @@ for name, objs in masked.items():
     if len(objs) > 1:
         bpy.ops.object.join()
     ob = bpy.context.view_layer.objects.active
-    ob.name = ob.data.name = 'NPC · '+('vello' if 'Vello' in name else 'recortes')
+    if RIG:
+        ob.name = ob.data.name = 'cejas' if 'Vello' in name else 'accesorios'
+    else:
+        ob.name = ob.data.name = 'NPC · '+('vello' if 'Vello' in name else 'recortes')
     extra.append(ob)
 
 bpy.data.collections.remove(holder)
@@ -525,18 +552,43 @@ for o in list(bpy.data.objects):
     if o.type == 'MESH' and o.users == 0:
         bpy.data.objects.remove(o)
 arm.data.pose_position = 'POSE'
-select([arm, body]+extra, arm)
-animated = bool(bpy.data.actions)
-bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', export_yup=True, use_selection=True,
-                          export_materials='EXPORT', export_skins=True, export_morph=True, export_animations=animated,
-                          export_def_bones=False, export_animation_mode='ACTIONS', export_image_format='AUTO', export_jpeg_quality=90)
-json.dump(dict(texture=SIZE, uv_coverage=USED, missed=MISSED, masked=sorted(masked)), open(os.path.splitext(os.path.abspath(OUT))[0]+'.json', 'w'))
 if PREVIEW:
     sc.frame_set(1)
     sc.cycles.samples = 24
     sc.cycles.use_denoising = True
     for o in sc.objects:
         if o.type == 'MESH':
-            o.hide_render = o not in [body]+extra and not o.name.startswith('Fondo')
+            o.hide_render = o not in bodies+extra and not o.name.startswith('Fondo')
     sc.render.filepath = os.path.abspath(PREVIEW)
     bpy.ops.render.render(write_still=True)
+if RIG:
+    # The other skeleton faces +Y with its left side on -X: turn the character round,
+    # then give each bone the roll of its counterpart and its name.
+    turn = Matrix.Rotation(math.pi, 4, 'Z')
+    for o in bodies+extra:
+        o.data.transform(turn, shape_keys=True)
+    arm.data.transform(turn)
+    select([arm], arm)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for b in arm.data.edit_bones:
+        b.align_roll(Vector(RIG['axes'][RIG['bones'][b.name]]['z']))
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for old_name in [b.name for b in arm.data.bones]:
+        new_name = RIG['bones'][old_name]
+        arm.data.bones[old_name].name = new_name
+        for o in bodies+extra:
+            group = o.vertex_groups.get(old_name)
+            if group:
+                group.name = new_name
+    arm.name = arm.data.name = RIG['armature']
+    # The game's own tools add its clips to this rest pose.
+    arm.animation_data_clear()
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action)
+select([arm]+bodies+extra, arm)
+animated = bool(bpy.data.actions)
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', export_yup=True, use_selection=True,
+                          export_materials='EXPORT', export_skins=True, export_morph=True, export_animations=animated,
+                          export_def_bones=False, export_animation_mode='ACTIONS', export_image_format='AUTO', export_jpeg_quality=90)
+json.dump(dict(texture=SIZE, uv_coverage=USED, missed=MISSED, masked=sorted(masked), meshes=sorted(o.name for o in bodies+extra)),
+          open(os.path.splitext(os.path.abspath(OUT))[0]+'.json', 'w'))

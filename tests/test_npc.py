@@ -38,6 +38,26 @@ class Limits(unittest.TestCase):
         self.assertIsNone(npc.source_cap([45000, 8000]))
 
 
+class Sms2Rig(unittest.TestCase):
+    def test_preset_maps_every_bone(self):
+        preset = json.loads(npc.rig_preset('sms2').read_text(encoding='utf8'))
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_joints import character
+        bones, _, _ = character()
+        self.assertEqual(set(preset['bones']), set(bones))
+        self.assertEqual(sorted(preset['bones'].values()), sorted(preset['parents']))
+        for ours, (_, _, parent) in bones.items():
+            self.assertEqual(preset['parents'][preset['bones'][ours]], preset['bones'][parent] if parent else None)
+        for axes in preset['axes'].values():
+            self.assertAlmostEqual(sum(v*v for v in axes['z']), 1, places=3)
+
+    def test_needs_npc(self):
+        result = subprocess.run([sys.executable, '-B', str(ROOT/'scripts/create.py'), '--rig', 'sms2', '--out', 'x'],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--rig requiere --npc', result.stderr)
+
+
 class Files(unittest.TestCase):
     def test_image_size(self):
         for kind in ('PNG', 'JPEG'):
@@ -75,6 +95,21 @@ class Build(unittest.TestCase):
         self.assertEqual(info['texture'], 512)
         self.assertEqual(info['materials'][0], 'NPC · cuerpo')
         self.assertLessEqual(info['draw_calls'], 3)
+
+    def test_sms2_rig(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)/'npc'
+            subprocess.run([sys.executable, '-B', str(ROOT/'scripts/create.py'), '--preset', 'tomas', '--npc', '--rig', 'sms2',
+                            '--npc-texture', '512', '--triangles', '5000', '--out', str(out)], check=True,
+                           stdout=subprocess.DEVNULL)
+            info = json.loads((out/'Tomas-control.json').read_text())[0]['npc']
+            doc, _ = joints.read_glb(out/'Tomas-5000-npc.glb')
+        self.assertEqual(info['rig'], 'sms2')
+        self.assertTrue({'piel', 'ropa', 'zapatos', 'pelo'} <= set(info['meshes']))
+        names = {n['name'] for n in doc['nodes']}
+        self.assertTrue({'Esqueleto', 'pelvis', 'hand_l', 'ball_r'} <= names)
+        self.assertNotIn('Hips', names)
+        self.assertFalse(doc.get('animations'))
 
 
 if __name__ == '__main__':

@@ -143,6 +143,7 @@ def main():
  ap.add_argument('--samples',type=int,default=8)
  ap.add_argument('--npc',action='store_true',help='Añadir por nivel un GLB para juego con un solo material horneado desde 100.000 triángulos (admite desde 4000)')
  ap.add_argument('--npc-texture',type=int,default=1024,help='Lado de las texturas del NPC: 512, 1024 o 2048')
+ ap.add_argument('--rig',choices=('generador','sms2'),default='generador',help='Esqueleto del NPC: el del generador o el de los pasajeros de SMS2 (nombres, ejes y mallas piel, ropa, zapatos y pelo)')
  ap.add_argument('--poses',type=Path,help='Archivo JSON de clips de manos que se hornean en el GLB como pose_<nombre>')
  ap.add_argument('--pose-presets',type=Path,nargs='+',default=[],help='Presets de mano propios; pisan a los del generador con el mismo nombre')
  ap.add_argument('--strict',action='store_true',help='Fallar si una pose pide algo fuera de la anatomía en vez de recortarlo')
@@ -194,6 +195,9 @@ def main():
  except (OSError,ValueError) as e:ap.error(str(e))
  import npc
  if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')
+ if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
+ rig=None if args.rig=='generador' else args.rig
+ if rig and c['face_rig']!='none':ap.error('--rig sms2 usa los 53 huesos del cuerpo: quitar --face-rig basic')
  if c.get('phone_action') in ('read','browse'):args.demo=True
  blender=shutil.which('blender')
  if not blender:raise SystemExit('Requiere Blender 4.3 en PATH')
@@ -262,9 +266,9 @@ def main():
    if results and results[0]['joint_limits']!=report['joint_limits']:raise ValueError('Cambiaron los límites articulares entre LOD')
    if args.npc:
     glb=tmp/(stem+'-npc.glb')
-    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'))
-    npc.patch(glb,limits)
-    report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report),**info}
+    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'),rig)
+    npc.patch(glb,None if rig else limits)
+    report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report,rig),**info}
    results.append(report)
    print(stem,report['triangles'],'triángulos',len(report['hierarchy']),'huesos',flush=True)
    if args.npc:print(stem+'-npc',report['npc']['triangles'],'triángulos',report['npc']['draw_calls'],'materiales',flush=True)
