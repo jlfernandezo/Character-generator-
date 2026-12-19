@@ -33,6 +33,10 @@ class Limits(unittest.TestCase):
         with self.assertRaises(ValueError):
             recipe(triangles=[npc.MIN_TRIANGLES-1], npc=True)
 
+    def test_kit_keeps_dense_level_as_output(self):
+        for caps in ([60000], [120000, 8000]):
+            self.assertIsNone(npc.source_cap(caps, avatar_kit=True))
+
     def test_source(self):
         self.assertEqual(npc.source_cap([120000, 15000]), 120000)
         self.assertIsNone(npc.source_cap([45000, 8000]))

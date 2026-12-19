@@ -25,8 +25,11 @@ def rig_preset(name):
 REGULAR_MIN = 10000
 
 
-def source_cap(caps):
+def source_cap(caps, *, avatar_kit=False):
     """Densest requested level if it is detailed enough, else an internal 100k build."""
+    # The source skips game mesh processing and morph export. Keep it internal for kits.
+    if avatar_kit:
+        return None
     return caps[0] if caps[0] >= 60000 else None
 
 
