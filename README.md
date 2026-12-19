@@ -377,7 +377,7 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 - **Cómo cuelga.** El peso del objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen, a unos 117 cm. Mide la ropa de cada personaje, también el chaleco.
 - **Correa.** Sube por el pecho junto al cuello y se cruza por detrás, sin pasar por los hombros.
 
-En los niveles medio y bajo la cámara y los dos tramos de la correa son recortes del atlas, como los demás accesorios. Con los ocho accesorios a la vez, el atlas pasa a 5 × 5 casilleros.
+La cámara queda en 3D en todos los niveles, como los lentes, porque se ve de perfil y viaja al ojo en `Tomar_foto`. Al simplificar cede triángulos: unos 1.100 a 20.000 y 740 a 8.000. En el NPC toma el color de sus propios materiales en lugar de proyectarlo, y sus islas de UV reciben tantos texeles como la cabeza. Con los ocho accesorios a la vez, el atlas de los demás pasa a 5 × 5 casilleros.
 
 ![Cámara réflex: tres cuartos, perfil, espalda y nivel de 20.000 triángulos](examples/Camara/Camara.jpg)
 

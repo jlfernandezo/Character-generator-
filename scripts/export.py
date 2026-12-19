@@ -133,6 +133,9 @@ counts=np.array([tri(ob) for ob,s,k in parts])
 priorities=np.array([{'01':1.7,'02':.7,'03':.73,'04':.5,'05':.75,'06':1.04,'07':1.15,'08':.62,'09':1.1,'10':.44 if k=='Piel' else .36,'11':.38,'12':.5,'AC':1.12}[s[:2]] for ob,s,k in parts])
 for i,(_,_,k) in enumerate(parts):
  if k=='Imported':priorities[i]=2.1
+# La cámara (en 3D en todos los niveles) cede triángulos: es chica y de formas simples.
+for i,(_,s_,_) in enumerate(parts):
+ if s_.startswith('ACC/camera/'):priorities[i]*=.22
 if cap<32000:
  for i,(ob,s,k) in enumerate(parts):
   if s.startswith('03') and k=='Cabello':priorities[i]=2.55

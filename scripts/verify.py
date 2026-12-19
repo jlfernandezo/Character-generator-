@@ -97,11 +97,11 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
     _,item,bone,area=node['name'].split('/',3)
     used={nodes[joints[k]]['name'] for k in np.unique(j[w>0])}
     check(used<={bone,"Camera"} if item=="camera" else used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
-    amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' else 'texture'))
+    amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' or item=='camera' else 'texture'))
     amount['triangles']+=len(ix)//3
     mat=doc['materials'][p['material']]
     tex=mat['pbrMetallicRoughness'].get('baseColorTexture')
-    if level!='high':
+    if level!='high' and item!='camera':
      check(tex is not None and 'TEXCOORD_0' in at,'falta textura '+item)
      uv=acc(at['TEXCOORD_0'])
      check(len(uv)==len(v) and np.isfinite(uv).all() and uv.min()>=0 and uv.max()<=1 and np.ptp(uv,axis=0).min()>0,'UV inválidas')
@@ -148,17 +148,18 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
   check({'Head','LeftLowerArm','RightLowerLeg'}<=moving and indices & moving,'clip sin movimiento')
  if items is not None:
   check(set(items)==set(accessories),'accesorios distintos de la receta')
-  if items and level!='high':
+  atlas_items=[i for i in (items or []) if i!='camera']      # la cámara no va al atlas
+  if atlas_items and level!='high':
    check(len(atlas_sources)==1 and (external or len(doc.get('images',[]))==1+len(groom_sources)+len(skin_sources)),'debe haber un solo atlas')
    view=doc['bufferViews'][doc['images'][next(iter(atlas_sources))]['bufferView']]
    start=28+n+view.get('byteOffset',0)
    image=raw[start:start+view['byteLength']]
    check(image[:8]==b'\x89PNG\r\n\x1a\n','atlas no integrado')
    width,height=struct.unpack_from('>II',image,16)
-   groups=sum(dict(cap=1,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3,camera=3)[item] for item in items)
-   slots=groups+('cap' in items)                       # la gorra ocupa dos casilleros (frente y espalda)
+   groups=sum(dict(cap=1,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3)[item] for item in atlas_items)
+   slots=groups+('cap' in atlas_items)                       # la gorra ocupa dos casilleros (frente y espalda)
    expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if groups>3 else 2)
    check(width==height==expected,'resolución de atlas incorrecta')
   for name,info in accessories.items():
-   check(info['triangles']>20 if level=='high' else info['triangles']<=80,'geometría de accesorio '+name)
+   check(info['triangles']>20 if level=='high' or name=='camera' else info['triangles']<=80,'geometría de accesorio '+name)
  return dict(external=external,anatomy_cm=anatomy,file=path.name,detail=level,accessories=accessories,limit=cap,triangles=total,vertices=vertices,max_error=maxerr,hierarchy=hierarchy,moving=sorted(moving),morphs=morphs)

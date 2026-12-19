@@ -187,6 +187,8 @@ def islands(mesh, layer):
 neck = next(b.head_local for b in arm.data.bones if b.name == 'Neck')
 for ob in pieces:
     mesh = ob.data
+    # La cámara también: sus islas son chicas y con pocos texeles tomaban el color de la ropa vecina.
+    camera = key(ob)[0].startswith('ACC/camera/')
     group, uv = islands(mesh, mesh.uv_layers['NPC'])
     co = np.empty(len(mesh.vertices)*3, np.float32)
     mesh.vertices.foreach_get('co', co)
@@ -198,7 +200,7 @@ for ob in pieces:
     for g in np.unique(group):
         faces = group == g
         z = centre[faces, 2].mean()
-        gain = HEAD if z > neck.z-.01 else (1.25 if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
+        gain = HEAD if z > neck.z-.01 or camera else (1.25 if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
         if gain == 1:
             continue
         loops = np.flatnonzero(faces[loop_face])
@@ -355,6 +357,11 @@ run('EMIT')
 colour = image('NPC color', MISS, False)
 target(colour)
 run('EMIT', True)
+# La cámara no tiene detalle fino que proyectar y sus piezas finas fallan los rayos: toma el color de su propio
+# material (si no, el relleno de los fallos crecía desde la ropa vecina).
+cams = [o for o in pieces if key(o)[0].startswith('ACC/camera/')]
+if cams:
+    run('EMIT', skip=[o for o in pieces if o not in cams])
 
 
 def fill(img, sentinel, other, grow=24):

@@ -151,7 +151,7 @@ def build(config,limit,destination,source=None,photo_pbr=.8):
   data.append([s,k,v.round(5).tolist(),f])
  mode=level(config,limit)
  uv={}
- if mode!='high' and any(d[0].startswith('ACC/') for d in data):
+ if mode!='high' and any(d[0].startswith('ACC/') and not d[0].startswith('ACC/camera/') for d in data):
   from atlas import make_atlas
   data,uv=make_atlas(data,mats,mode,Path(destination).with_name('atlas.png'),config)
  groom.save(recipe,limit,Path(destination).parent)

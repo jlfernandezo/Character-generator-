@@ -129,7 +129,8 @@ def make_atlas(data,mats,mode,destination,recipe):
     result=[];mapping={}
     for entry in data:
         section=entry[0]
-        if section.startswith('ACC/'):groups[section].append(entry[1:])
+        # La cámara queda en 3D en todos los niveles (como los lentes): se ve de perfil y viaja al ojo en Tomar_foto.
+        if section.startswith('ACC/') and not section.startswith('ACC/camera/'):groups[section].append(entry[1:])
         else:result.append(entry)
     medium=mode=='medium'
     tile=512 if medium else 256
