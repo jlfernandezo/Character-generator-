@@ -115,4 +115,109 @@ def make(recipe):
         line(brass,[[-5.26,6.4,150.17],[-4.2,9.54,146.13],[-2.62,12.41+.7*female,142.94],[0,y,139.54],[2.62,12.41+.7*female,142.94],[4.2,9.54,146.13],[5.26,6.4,150.17]],.136,n=8,h=58)
         ball(brass,[0,y+.42,138.41],[1.19,.39,1.36])
         ball(stud,[0,y+.76,138.41],[.75,.17,.86])
+    if recipe.get('camera'):
+        camera(recipe)
     geo.part('00')
+
+
+def camera(recipe):
+    """Cámara réflex (DSLR) de gama media colgada al cuello, sin marca.
+
+    Cuerpo de ~14 x 10,5 x 7,7 cm con empuñadura de goma a la derecha de quien la usa (-X), joroba del pentaprisma con
+    zapata, dial de modos, disparador, pantalla y visor atrás, y un objetivo 18-55 mm de ~6,8 cm de diámetro con anillos
+    de zoom y de enfoque estriados. Cuelga de una correa de 3,5 cm que da la vuelta al cuello sobre la ropa; el peso del
+    objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen. Todo se pesa a UpperChest."""
+    body = mat('Policarbonato negro', '1d1e21', .46, 0, .22)
+    rubber = mat('Goma texturada', '151618', .82, 0, .5)
+    metal = mat('Metal oscuro', '3b3e43', .34, .65)
+    lens_glass = mat('Lente', '101626', .06, .25)
+    screen = mat('Pantalla apagada', '0c0e12', .12, .1)
+    strap = mat('Correa', '1b1c20', .72, 0, .35)
+    accent = mat('Ribete de la correa', '5c6066', .55)
+    # superficies medidas: la ropa del torso (o la piel) por delante
+    cloth = [np.concatenate(v[0]) for (s_, k_), v in geo.meshes.items()
+             if s_[:2] in ('04', '05', '06') and s_ != '06 Bufanda' and v[0]]
+    cloth = np.concatenate(cloth)
+
+    def front(x, z, near=2.0):
+        sel = (abs(cloth[:, 0]-x) < near) & (abs(cloth[:, 2]-z) < near)
+        return float(cloth[sel, 1].max()) if sel.any() else 13.0
+
+    # ---- la cámara en sus ejes: X ancho, Y hacia el objetivo, Z arriba; origen en el centro del cuerpo
+    tilt = rot(-25, 0, 0)
+    local = A([[x, y, z] for x in (-7, 7) for y in (-3.3, -2.2) for z in (-3.9, 4.6)])
+    zc = 117.0
+    rear = (local@tilt.T)[:, 1].min()
+    yc = max(front(x, zc+z, 2.5) for x in (-5, 0, 5) for z in (-5, -2, 1)) + .35 - rear
+    origin = A([0.0, yc, zc])
+    geo.part('ACC/camera/UpperChest/body', origin, tilt)
+
+    def box(k, c, r, q=.32, m=geo.I, n=24, h=13):
+        ball(k, c, r, m, n=n, h=h, q=q)
+
+    def revolve(k, ys, rs, x0=.6, z0=-.2, ridges=0, depth=.06, n=48):
+        """Sólido de revolución alrededor del eje del objetivo (paralelo a Y)."""
+        t = polar(n)[None, :]
+        y = A(ys, float)[:, None]
+        r = A(rs, float)[:, None] + (depth*np.sign(sin(ridges*t)) if ridges else 0)
+        grid(k, xyz(x0+r*sin(t), y+0*t, z0+r*cos(t)), True, False, False)
+
+    box(body, [.3, 0, 0], [6.25, 2.2, 3.9], .3, n=32, h=21)                      # cuerpo
+    box(rubber, [-4.9, 1.9, -.35], [1.75, 2.25, 3.7], .55, n=32, h=21)           # empuñadura
+    box(rubber, [-4.9, -2.05, -.5], [1.6, .35, 3.0], .4)                         # apoyo del pulgar
+    box(body, [.3, -.35, 4.55], [2.55, 1.95, 1.35], .38)                         # pentaprisma
+    box(metal, [.3, -.35, 5.95], [1.0, .95, .14], .2)                            # zapata
+    box(body, [-4.6, -.2, 4.05], [2.0, 1.6, .5], .35)                            # hombro del lado del disparador
+    ball(body, [3.95, -.55, 4.35], [1.45, 1.45, .48], n=24, h=8, q=.25)           # dial de modos
+    t = polar(36)[None, :]
+    dz = L(-.42, .42, 3)[:, None]
+    knurl = 1.5+.07*np.sign(sin(18*t))                                            # dial estriado
+    grid(rubber, xyz(3.95+knurl*sin(t), -.55+knurl*cos(t), 4.35+dz+0*t), True, False, False)
+    ball(metal, [-4.75, 2.55, 3.55], [.62, .62, .26], n=16, h=6, q=.3)            # disparador
+    ball(body, [-4.75, 2.55, 3.3], [.85, .85, .2], n=16, h=6, q=.3)
+    box(rubber, [-4.3, 2.0, 2.7], [1.1, .3, .3], .4)                             # dial de control
+    box(screen, [.7, -2.33, -.55], [3.85, .12, 2.65], .2)                        # pantalla
+    box(rubber, [.3, -2.75, 4.05], [1.55, .55, .95], .35)                        # visor
+    box(lens_glass, [.3, -3.27, 4.05], [.85, .06, .6], .25)
+    for sx in (-1, 1):                                                           # ojales de la correa
+        circle(metal, [sx*6.62, -.75, 3.05], [0, .55, 0], [0, 0, .55], .13)
+    # objetivo 18-55: bayoneta, cuerpo, anillo de zoom, cuerpo, anillo de enfoque, frente
+    revolve(metal, [2.15, 2.35, 2.55], [3.0, 3.05, 3.0])
+    revolve(body, [2.55, 3.0, 3.6, 4.0], [3.15, 3.25, 3.3, 3.3])
+    revolve(rubber, L(4.0, 6.6, 6), [3.42]*6, ridges=30, depth=.07, n=120)
+    revolve(body, [6.6, 7.2, 7.8], [3.3, 3.28, 3.3])
+    revolve(rubber, L(7.8, 8.8, 4), [3.38]*4, ridges=40, depth=.05, n=160)
+    revolve(body, [8.8, 9.3, 9.55, 9.6, 9.6], [3.4, 3.42, 3.4, 3.1, 2.75])
+    revolve(metal, [9.6, 9.62], [2.75, 2.6])
+    t = polar(48)[None, :]
+    u = L(0, 1, 6)[:, None]
+    dome = 2.6*np.sqrt(1-u**2)                                                   # cristal frontal algo abombado
+    grid(lens_glass, xyz(.6+dome*sin(t), 9.3+.35*u+0*t, -.2+dome*cos(t)), True, False, True)
+
+    # ---- correa: de cada ojal sube por el pecho, pasa junto al cuello y se cruza por detrás
+    geo.part('00')
+    lug = {sx: origin+tilt@A([sx*6.62, -.75, 3.05]) for sx in (-1, 1)}
+    neck = [np.concatenate(v[0]) for (s_, k_), v in geo.meshes.items() if s_[:2] in ('04', '05', '06') and v[0]]
+    neck = np.concatenate(neck)
+    neck = neck[(neck[:, 2] > 144) & (neck[:, 2] < 156) & (np.hypot(neck[:, 0], neck[:, 1]-.6) < 11.5)]   # cuello y su ropa, no los hombros
+
+    def reach(a, z):
+        sel = (abs(neck[:, 2]-z) < 1.5) & (abs(np.angle(np.exp(1j*(np.arctan2(neck[:, 0], neck[:, 1]-.6)-a)))) < .2)
+        return float(np.hypot(neck[sel, 0], neck[sel, 1]-.6).max()) if sel.any() else 8.0
+
+    for sx in (-1, 1):
+        geo.part('ACC/camera/UpperChest/neck'+str(int(sx)))
+        pts = [lug[sx]+A([sx*.25, 0, .6])]
+        for z, x in ((125, 8.2), (133, 9.0), (140, 9.2)):
+            pts.append(A([sx*x, front(sx*x, z, 1.6)+.45, z]))
+        for a, z in ((.95, 147.5), (1.45, 150.6), (2.2, 151.4), (2.9, 150.6), (3.1416, 150.3)):
+            rr = reach(sx*a, z)+.6
+            pts.append(A([sx*rr*sin(a), .6+rr*cos(a), z]))
+        line(strap, pts, .2, 1.75, n=8, h=46, ref=[0, 1, 0], q=.35)
+        edge = path(pts, 46)
+        for side in (-1, 1):
+            d = np.gradient(edge, axis=0)
+            b = np.cross(d, [0, 1, 0])
+            b /= np.maximum(np.linalg.norm(b, axis=1, keepdims=True), 1e-6)
+            tube(accent, edge+b*1.62*side+A([0, .14, 0]), .07, n=5)
+        tube(metal, [pts[0], lug[sx]+A([0, 0, .2])], .14, n=6)

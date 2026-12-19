@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parent
 FACE_RIGS=('none','basic')
 DEFAULT=dict(name='Mateo',sex='male',detail='auto',seed=42,cut='swept',
              face_shape='oval',finish='natural',
-             beard=True,watch=True,cap=False,backpack=False,purse=False,bag=False,phone=False,jewelry=False,skin='c48260',hair='251a19',eyes='6b492e',
+             beard=True,watch=True,cap=False,backpack=False,purse=False,bag=False,phone=False,jewelry=False,camera=False,skin='c48260',hair='251a19',eyes='6b492e',
              shirt='245051',tee='eddfc6',pants='966042',face_rig='none',glasses=False,glasses_color='2f3c4f',headphones=False,headphones_color='23252b',mask=False,mask_color='dde6ee',scarf=False,scarf_color='8c2f39',vest=False,vest_color='d4ec1c',triangles=[80000])
 DEFAULT.update({k:v[0] for k,v in GARMENTS.items()})
 DEFAULT.update({k:v.default for k,v in CONTROLS.items()})

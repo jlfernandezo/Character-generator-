@@ -33,7 +33,7 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
     # Fit bands around the support to avoid floating transparent rectangles.
     nx,ny=1,1
     if area=='crown':nx,ny=(5,4) if medium else (5,3)
-    if area in ('sling','return','chain') or area.startswith(('strap','yoke')):ny=7 if medium else 4
+    if area in ('sling','return','chain') or area.startswith(('strap','yoke','neck')):ny=7 if medium else 4
     # Warp low-detail supports by the same displacement as the corresponding
     # high-detail accessory at that height. The projection already handles X/Z.
     from anatomy import spine_offset
@@ -56,6 +56,7 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
                 x=(lo[0]+hi[0])/2+(x-(lo[0]+hi[0])/2)*1.08*np.sqrt(max(.005,1-v**4))
             elif area=='pack':depth=-20.6+spine_offset(125,recipe)-7*(recipe['adiposity']-1)
             elif area=='case':depth=13.45
+            elif area=='body':depth=cloud[:,1].min()+3.2      # cámara: delante del pecho, dentro de su silueta
             elif area.startswith('ear'):
                 anchor=ear_offset(int(area[3:]),recipe)
                 depth=1.5+size*(2.63+anchor[1])
@@ -132,7 +133,8 @@ def make_atlas(data,mats,mode,destination,recipe):
         else:result.append(entry)
     medium=mode=='medium'
     tile=512 if medium else 256
-    columns=4 if len(groups)>3 else 2
+    slots=sum(2 if s.endswith('/crown') else 1 for s in groups)
+    columns=5 if slots>16 else 4 if len(groups)>3 else 2   # 5x5 solo si los 16 casilleros no alcanzan
     atlas=Image.new('RGBA',(tile*columns,)*2)
     for section,parts in groups.items():
         area=section.split('/')[-1]

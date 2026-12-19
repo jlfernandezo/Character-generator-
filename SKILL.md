@@ -162,6 +162,7 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | Teléfono con agarre en la mano izquierda | `--phone` | `--no-phone` |
 | Reloj en la muñeca derecha | `--watch` | `--no-watch` |
 | Aros y collar | `--jewelry` | `--no-jewelry` |
+| Cámara réflex (DSLR) colgada al cuello | `--camera` | `--no-camera` |
 | Lentes de montura metálica, pieza de la cabeza | `--glasses` (color con `--glasses-color`) | `--no-glasses` |
 | Audífonos de diadema | `--headphones` (`--headphones-color`) | `--no-headphones` |
 | Mascarilla | `--mask` (`--mask-color`) | `--no-mask` |
