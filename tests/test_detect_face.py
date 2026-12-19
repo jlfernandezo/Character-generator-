@@ -51,3 +51,21 @@ class SkinMask(unittest.TestCase):
         self.assertLess(m[20, 20], 30)             # background
         self.assertLess(m[170, 160], 30)           # eye
         self.assertEqual(tone, 'c49279')
+
+
+class BeardReach(unittest.TestCase):
+    def test_dark_hair_below_the_chin(self):
+        from PIL import Image, ImageDraw
+        from detect_face import beard_reach, SKIN_SAMPLES
+        p = np.full((478, 2), 200.)
+        p[[468, 473]] = [[150, 150], [250, 150]]
+        p[SKIN_SAMPLES] = [[200, 200], [200, 210], [200, 220], [200, 100], [160, 220], [240, 220]]
+        p[152] = [200, 300]
+        im = Image.new('RGB', (400, 420), (200, 150, 125))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([150, 280, 250, 325], fill=(30, 26, 25))     # beard: 25 px below the chin point
+        self.assertAlmostEqual(beard_reach(im, p), .24, delta=.03)
+        draw.rectangle([0, 280, 400, 420], fill=(20, 20, 20))       # beard on a black collar: unknown
+        self.assertIsNone(beard_reach(im, p))
+        clean = Image.new('RGB', (400, 420), (200, 150, 125))
+        self.assertIsNone(beard_reach(clean, p))

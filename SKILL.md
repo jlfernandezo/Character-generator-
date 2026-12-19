@@ -1,6 +1,6 @@
 ---
 name: crear-personajes-3d
-description: Crear hombres y mujeres 3D animables de una misma familia visual con 115 controles de anatomía, movilidad y retrato, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
+description: Crear hombres y mujeres 3D animables de una misma familia visual con 116 controles de anatomía, movilidad y retrato, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
 ---
 
 # Crear personajes 3D animables
@@ -85,7 +85,7 @@ Elegir un conjunto con `--outfit` o combinar prendas. Funciona en todas las plan
 
 ## Ajustar anatomía sin escribir código
 
-Usar el [catálogo de 115 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle, 8 de manos y 7 de retrato. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. La estatura se expresa en centímetros. Para retratos usar los valores iniciales del catálogo. Revisar los valores de la plantilla antes de cambiar un control.
+Usar el [catálogo de 116 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle, 8 de manos y 8 de retrato. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. La estatura se expresa en centímetros. Para retratos usar los valores iniciales del catálogo. Revisar los valores de la plantilla antes de cambiar un control.
 
 | Objetivo | Argumentos sugeridos |
 |---|---|

@@ -26,8 +26,7 @@ beard=mat('Barba','36231f',.67,0,.25);stubble=mat('Sombra de barba','734533',.67
 steel=mat('Acero','a5a4a0',.29,.82);brass=mat('Latón','c99053',.32,.73)
 
 part('01 Rostro',[-1,3.7,167],rot(0,0,0))
-prof=PC([-11.8,-11.55,-10.9,-9.5,-8.3,-6.4,-4,-2,0,1.6,3.6,5.8,7.5,9.1,10.35,11.2,11.65],
-[[.15,6.6,.2],[2,5.8,2.1],[3.7,4.3,4],[5.5,2.2,6.1],[6.2,1,7.2],[6.55,0,8.4],[6.93,-.52,8.85],[7.31,-.75,9.07],[7.25,-.88,8.98],[7.24,-.84,9.33],[7.49,-.9,9.36],[7.25,-1,9.06],[6.81,-1,8.42],[5.85,-.97,7.17],[4.46,-.85,5.45],[2.72,-.8,3.43],[.07,-.65,.12]])
+prof=PC(fc.PROFILE_Z,fc.PROFILE_WCD)
 def detail(x,z):
  u=abs(x)
  y=.56*g((u-4.4)/2.1)*g((z+1.97)/1.71)-.84*g((u-3.09)/1.9)*g(z/1.15)+.65*g((u-2.85)/2.36)*g((z-1.39+.055*u)/.75)
@@ -243,6 +242,14 @@ if natural and recipe['beard']:
  p=jaw(t,v)
  # Break the straight upper edge and lift the short bristles off the cheek.
  p+=xyz(.045*sin(t),.085*cos(t),(.31+.085*sin(30*t))*v**5)
+ volume=recipe.get('beard_volume',0.)
+ if volume:
+  # A full beard stands off the jaw: thin at the cheek line, thickest along the jaw and under
+  # the chin, where it also hangs lower. An inner layer keeps the skin from showing through.
+  groom.card(whiskers,p,'beard')
+  w=1-v
+  out=volume*(.12+.95*w)
+  p=p+xyz(sin(t)*out,cos(t)*out*.75,-volume*1.15*w**2*smooth((1.25-abs(t))*2.2))
  groom.card(whiskers,p,'beard')
  for side in (-1,1):
   t=L(0,1,20 if fine else 13 if medium_hair else 8)[None,:]

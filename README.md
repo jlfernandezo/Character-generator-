@@ -149,9 +149,9 @@ python -B tests/test_clothes.py
 
 La prueba de Blender detecta cruces entre la falda y las piernas en cada fotograma del clip. La auditoría de Python compara las coordenadas de las prendas en reposo para las 96 combinaciones de Ana y Mateo y revisa sus índices de malla. Los colores se excluyen de la comparación. La auditoría en reposo no evalúa colisiones.
 
-## 115 controles de anatomía, movilidad y retrato
+## 116 controles de anatomía, movilidad y retrato
 
-El [catálogo](references/parametros.md) reúne 24 controles corporales, 36 faciales, 40 de detalle, 8 de manos y 7 de retrato. Cada clave se puede ajustar desde la línea de comandos o en la receta JSON. Las doce plantillas y las seis formas de cara son puntos de partida adicionales. Las recetas anteriores heredan los valores iniciales del catálogo. Para ajustar un parecido con el acabado natural, empezar por la distancia de ojos a boca y el volumen bajo los pómulos. Revisar después la mirada, la línea de barba, la caída del bigote y el pelo.
+El [catálogo](references/parametros.md) reúne 24 controles corporales, 36 faciales, 40 de detalle, 8 de manos y 8 de retrato. Cada clave se puede ajustar desde la línea de comandos o en la receta JSON. Las doce plantillas y las seis formas de cara son puntos de partida adicionales. Las recetas anteriores heredan los valores iniciales del catálogo. Para ajustar un parecido con el acabado natural, empezar por la distancia de ojos a boca y el volumen bajo los pómulos. Revisar después la mirada, la línea de barba, la caída del bigote y el pelo.
 
 ```bash
 python -B scripts/create.py --preset tomas --face-rig basic --portrait --finish natural --midface-length 1.05 --lower-cheek 1.04 --lid-rest 0.18 --beard-line 0.3 --moustache-fullness 0.8 --hair-gray 0.12 --forelock-drop 0.7 --triangles 85000 --out retrato-tomas
@@ -185,7 +185,7 @@ python tests/audit_controls.py ana > ana.csv
 python tests/audit_controls.py mateo > mateo.csv
 ```
 
-La auditoría recorre los dos extremos de los 107 controles que modifican la malla, detecta geometría no finita, falta de efecto y desplazamientos idénticos. Para probar un teléfono con la animación de diagnóstico, ejecutar `blender -b modelo.blend -t 4 --python-exit-code 1 -P tests/check_phone.py`. El generador calcula la separación respecto de la mano ya simplificada. Las poses propias pueden requerir ajustar el agarre. En combinaciones extremas revisar la ropa y los accesorios en movimiento.
+La auditoría recorre los dos extremos de los 108 controles que modifican la malla, detecta geometría no finita, falta de efecto y desplazamientos idénticos. Para probar un teléfono con la animación de diagnóstico, ejecutar `blender -b modelo.blend -t 4 --python-exit-code 1 -P tests/check_phone.py`. El generador calcula la separación respecto de la mano ya simplificada. Las poses propias pueden requerir ajustar el agarre. En combinaciones extremas revisar la ropa y los accesorios en movimiento.
 
 ## Manos con anatomía real
 

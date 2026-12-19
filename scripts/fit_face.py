@@ -30,40 +30,73 @@ def measurements(cfg):
     return np.array([ew,opening,nw,nz,mw,mz]), gap > .055 or mw > 1.04
 
 
-# Outline probes in the source frame of human.py: skull sides at eye level, chin at the midline.
-SIDES = [[7.27,-.85,-.5],[-7.27,-.85,-.5]]
-CHIN = [0.,7.9,-11.55]
-# The generated beard lowers the chin outline by about this much (cm, measured at 30k).
-BEARD_DROP = .57
+# Outline of the face in a frontal photo: length from the eye line to the chin, width at the
+# eyes and, as fractions of it, at the nose base, the mouth and the jaw. Ratios of widths taken
+# on the same silhouette barely change with the distance of a selfie.
+LEVELS = ('nose', 'mouth', 'jaw')
+# Source heights of human.py (cm): eye centre, nostril base, lip seam, jaw, chin.
+EYE_Z, NOSE_Z, MOUTH_Z, CHIN_Z = .06, -4.13, -6.65, -11.55
+JAW_Z = (MOUTH_Z+CHIN_Z)/2
+CHIN = [0., 7.9, CHIN_Z]
+# The generated beard hangs this far below the chin (cm) at beard_volume 0, and this much more at 1.
+BEARD_DROP, BEARD_GAIN = .57, 1.15
+
+
+def _width(points, y):
+    """Width of a closed contour (x right, y down) along the horizontal line at y."""
+    xs = []
+    for a, b in zip(points, np.roll(points, -1, axis=0)):
+        if (a[1]-y)*(b[1]-y) <= 0 and a[1] != b[1]:
+            xs.append(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]))
+    if len(xs) < 2:
+        raise ValueError('Contorno facial incompleto')
+    return max(xs)-min(xs)
 
 
 def outline(cfg):
-    """Face width and eye-to-chin length in iris distances, or None for older JSON files."""
+    """[length, eye width, nose/eye, mouth/eye, jaw/eye] in iris distances, or None for older files."""
     data = cfg.get('outline') if isinstance(cfg, dict) else None
-    if not data:
+    if not data or 'contour' not in data:
         return None
     try:
-        sides = np.asarray(data['sides'],float)
-        chin = np.asarray(data['chin'],float)
-        eyes = np.asarray(cfg['eyes'],float)
-    except (TypeError,ValueError,KeyError) as exc:
+        contour = np.asarray(data['contour'], float)
+        chin = np.asarray(data['chin'], float)
+        eyes = np.asarray(cfg['eyes'], float)
+        nose = np.asarray(cfg['nose'], float)
+        mouth = np.asarray(cfg['mouth'], float)
+    except (TypeError, ValueError, KeyError) as exc:
         raise ValueError('Contorno facial inválido') from exc
+    if contour.ndim != 2 or contour.shape[1] != 2 or len(contour) < 8 or not np.isfinite(contour).all():
+        raise ValueError('Contorno facial inválido')
     iod = np.linalg.norm(eyes[1]-eyes[0])
     axis = (eyes[1]-eyes[0])/iod
-    down = np.array([-axis[1],axis[0]])
-    width = abs((sides[1]-sides[0])@axis)/iod
-    length = (chin-eyes.mean(0))@down/iod
-    if not (1.6 < width < 3. and 1.2 < length < 2.8):
+    frame = np.array([axis, [-axis[1], axis[0]]])
+    local = lambda q: (np.asarray(q)-eyes.mean(0))@frame.T/iod
+    c = local(contour)
+    length = local(chin)[1]
+    levels = dict(nose=local(nose)[1], mouth=local(mouth)[1])
+    levels['jaw'] = (levels['mouth']+length)/2
+    eye = _width(c, 0.)
+    shape = np.array([length, eye]+[_width(c, levels[k])/eye for k in LEVELS])
+    if not (1.2 < length < 2.8 and 1.6 < eye < 3. and .5 < shape[2:].min() and shape[2:].max() < 1.25):
         raise ValueError('Contorno facial fuera de rango: usa una foto frontal con la cara completa')
-    return np.array([width,length])
+    return shape
 
 
 def predict_outline(recipe):
-    p = np.vstack((face.on_globe(1,0.,0.),SIDES,CHIN))+face.D
-    q = head_chain('01 Rostro',p,recipe)
-    iod = 2*q[0,0]
-    chin = q[3,2]-(BEARD_DROP if recipe.get('beard') else 0.)
-    return np.array([q[1,0]-q[2,0],q[0,2]-chin])/iod
+    heights = [EYE_Z, NOSE_Z, MOUTH_Z, JAW_Z]
+    table = np.asarray(face.PROFILE_WCD)
+    w = np.interp(heights, face.PROFILE_Z, table[:, 0])
+    c = np.interp(heights, face.PROFILE_Z, table[:, 1])
+    sides = np.concatenate([np.column_stack((s*w, c, heights)) for s in (1, -1)])
+    p = np.vstack((face.on_globe(1, 0., 0.), sides, CHIN))+face.D
+    q = head_chain('01 Rostro', p, recipe)
+    iod = 2*q[0, 0]
+    # Face Mesh follows the jaw and the chin under a beard (checked against a frontal render
+    # aligned by the eyes): compare it with the skin, not with the beard.
+    widths = q[1:5, 0]-q[5:9, 0]
+    chin = q[9, 2]
+    return np.r_[q[0, 2]-chin, widths[0], widths[1:]/widths[0]]/np.r_[iod, iod, 1, 1, 1]
 
 
 def probes():
@@ -96,15 +129,20 @@ def fit(recipe, cfg, locked=()):
         return dict(updated, face_rig=recipe['face_rig']), dict(report, lid_model='basic')
     target, expressive = measurements(cfg)
     shape = outline(cfg)
+    glasses = bool(recipe.get('glasses'))
     recipe = dict(recipe)
     shape_report = {}
     if shape is not None:
-        recipe, shape_report = fit_outline(recipe, shape, locked)
+        recipe, shape_report = fit_outline(recipe, shape, locked, expressive)
     keys = ['eye_size','nose_width','nose_height']
     if not expressive:
         keys.extend(['lid_rest','mouth','mouth_height','midface_length'])
-    keys = [k for k in keys if k not in locked]
     active = [0,2,3] if expressive else list(range(6))
+    if glasses:
+        # Corrective lenses magnify or shrink the eyes in the photo: leave eye size and lids alone.
+        keys = [k for k in keys if k not in ('eye_size','lid_rest')]
+        active = [i for i in active if i > 1]
+    keys = [k for k in keys if k not in locked]
     tolerance = np.array([.015,.012,.02,.02,.025,.025])
     def error(c):
         return ((predict(c)-target)/tolerance)[active]
@@ -123,36 +161,55 @@ def fit(recipe, cfg, locked=()):
     if np.linalg.norm(error(updated)) > np.linalg.norm(error(recipe)):
         updated = recipe.copy()
     changed = shape_report.pop('changed',[])+[k for k in keys if recipe[k]!=updated[k]]
-    return updated, dict(expression_guard=bool(expressive), changed=changed, **shape_report)
+    reach = (cfg.get('outline') or {}).get('beard_below') if isinstance(cfg, dict) else None
+    if reach is not None and updated.get('beard') and 'beard_volume' not in locked:
+        # Hair below the chin in the photo, in cm of this head, against the generated beard.
+        q = head_chain('01 Rostro', np.array([face.on_globe(1,0.,0.), face.on_globe(-1,0.,0.)])+face.D, updated)
+        iod = q[0,0]-q[1,0]
+        volume = round(float(np.clip((float(reach)*iod-BEARD_DROP)/BEARD_GAIN, 0, 1)), 3)
+        if volume != updated.get('beard_volume', 0.):
+            updated['beard_volume'] = volume
+            changed.append('beard_volume')
+    return updated, dict(expression_guard=bool(expressive), glasses_guard=glasses, changed=changed, **shape_report)
 
 
-def fit_outline(recipe, shape, locked=()):
-    """Face shape, width and height from the outline, before the features.
+def fit_outline(recipe, shape, locked=(), expressive=False):
+    """Face shape, height and the volume of cheeks and jaw from the outline, before the features.
 
-    The eye-to-chin length leads. The width counts for less: in a selfie the sides of the
-    face are some 8 cm farther from the lens than the eyes and come out narrower, and
-    'face' scales the eyes with the sides, so it hardly moves this ratio. A beard hides the
-    jaw: the chin then counts for less too. Each run moves the height by at most 0.1."""
+    The length and the width ratios lead. The eye width counts little: in a selfie the sides
+    of the face are some 8 cm farther from the lens than the eyes, and 'face' scales the eyes
+    with the sides. A beard hides the jaw: below the nose the outline counts for less. Each
+    run moves every control by at most 0.1."""
     from faces import PROFILES
-    tolerance = np.array([.12,.07 if recipe.get('beard') else .04])
+    beard = bool(recipe.get('beard'))
+    tolerance = np.array([.07 if beard else .04, .12, .025, .045 if beard else .03, .06 if beard else .04])
+    if expressive:
+        # A smile or an open mouth moves the cheeks and the jaw line: keep the length and the nose level.
+        tolerance[3:] = np.inf
+    keys = [k for k in ('face', 'face_height', 'lower_cheek', 'cheeks', 'jaw') if k not in locked]
+
     def error(r):
         return (predict_outline(r)-shape)/tolerance
-    original = recipe
-    if 'face_shape' not in locked:
-        best = min(PROFILES, key=lambda name: np.linalg.norm(error(dict(recipe, face_shape=name))))
-        recipe = dict(recipe, face_shape=best)
-    keys = [k for k in ('face_height',) if k not in locked]
-    if keys:
-        x0 = np.array([recipe[k] for k in keys])
-        low = np.maximum([CONTROLS[k].low for k in keys],x0-.1)
-        high = np.minimum([CONTROLS[k].high for k in keys],x0+.1)
+
+    def solve(r):
+        if not keys:
+            return r
+        x0 = np.array([r[k] for k in keys])
+        low = np.maximum([CONTROLS[k].low for k in keys], x0-.1)
+        high = np.minimum([CONTROLS[k].high for k in keys], x0+.1)
+        step = np.array([CONTROLS[k].high-CONTROLS[k].low for k in keys])/2
         def objective(x):
-            return np.r_[error(dict(recipe, **dict(zip(keys,x)))), .5*(x-x0)/.1]
-        result = least_squares(objective,x0,bounds=(low,high),max_nfev=30)
-        if result.success:
-            recipe = dict(recipe, **{k:round(float(x),5) for k,x in zip(keys,result.x)})
+            return np.r_[error(dict(r, **dict(zip(keys, x)))), .35*(x-x0)/step]
+        result = least_squares(objective, x0, bounds=(low, high), max_nfev=40)
+        return dict(r, **{k: round(float(x), 5) for k, x in zip(keys, result.x)}) if result.success else r
+    original = recipe
+    shapes = PROFILES if 'face_shape' not in locked else [recipe['face_shape']]
+    candidates = [solve(dict(recipe, face_shape=name)) for name in shapes]
+    recipe = min(candidates, key=lambda r: np.linalg.norm(error(r)))
     if np.linalg.norm(error(recipe)) > np.linalg.norm(error(original)):
         recipe = original
-    changed = [k for k in ('face_shape','face','face_height') if recipe[k]!=original[k]]
-    return recipe, dict(changed=changed, outline=dict(photo=[round(float(v),3) for v in shape],
-                                                      model=[round(float(v),3) for v in predict_outline(recipe)]))
+    changed = [k for k in ('face_shape', *keys) if recipe[k] != original[k]]
+    labels = ('largo', 'ancho_ojos', 'nariz', 'boca', 'mandibula')
+    return recipe, dict(changed=changed, outline=dict(
+        photo=dict(zip(labels, [round(float(v), 3) for v in shape])),
+        model=dict(zip(labels, [round(float(v), 3) for v in predict_outline(recipe)]))))

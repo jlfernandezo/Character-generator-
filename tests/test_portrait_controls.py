@@ -87,11 +87,14 @@ class PortraitControls(unittest.TestCase):
             return {k:v for s,k,v,_ in geometry.surfaces(dict(DEFAULT,**changes),30000)
                     if k in ('Vello de barba','Hebras','Piel') and s[:2] in ('01','02','03')}
         base = layers()
-        for knob,layer in [('beard_line','Vello de barba'),('moustache_fullness','Vello de barba'),
+        for knob,layer in [('beard_line','Vello de barba'),('moustache_fullness','Vello de barba'),('beard_volume','Vello de barba'),
                            ('forelock_drop','Hebras')]:
             changed = layers(**{knob:1.})
             for key in base:
-                if key == layer:
+                if key == layer and changed[key].shape != base[key].shape:
+                    # beard_volume adds an inner layer of cards under the thickened beard.
+                    self.assertGreater(len(changed[key]),len(base[key]))
+                elif key == layer:
                     self.assertGreater(np.max(abs(changed[key]-base[key])),.1)
                 else:
                     np.testing.assert_array_equal(changed[key],base[key])

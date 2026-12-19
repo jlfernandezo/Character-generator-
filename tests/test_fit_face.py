@@ -59,34 +59,65 @@ class Fit(unittest.TestCase):
 
 
 class Outline(unittest.TestCase):
-    """Face outline from detect_face.py: shape and height follow the eye-to-chin length."""
+    """Face outline from detect_face.py: length, eye width and width ratios at nose, mouth and jaw."""
 
-    def photo(self, recipe):
+    def photo(self, recipe, **outline):
         from fit_face import predict_outline
-        width, length = predict_outline(recipe)
+        length, eye, nose, mouth, jaw = predict_outline(recipe)
         r = reference()
-        r['outline'] = dict(sides=[[160-50*width,140.],[160+50*width,140.]], chin=[160.,100+100*length])
+        ny, my = (179-100)/100, (217-100)/100
+        jy = (my+length)/2
+        half = lambda y, w: [(160-50*w, 100+100*y), (160+50*w, 100+100*y)]
+        rows = [half(-1., eye*.8), half(0., eye), half(ny, eye*nose), half(my, eye*mouth), half(jy, eye*jaw)]
+        left = [row[0] for row in rows]
+        right = [row[1] for row in rows]
+        contour = left+[(160., 100+100*length)]+right[::-1]
+        r['outline'] = dict(contour=contour, chin=[160., 100+100*length], **outline)
         return r
 
-    def test_finds_a_longer_face(self):
-        target = dict(DEFAULT, face_shape='long', face_height=1.05)
-        start = dict(DEFAULT, face_shape='round')
-        c, report = fit(start, self.photo(target))
-        self.assertEqual(c['face_shape'], 'long')
-        self.assertAlmostEqual(c['face_height'], 1.05, delta=.03)
+    def test_matches_a_longer_fuller_face(self):
+        target = dict(DEFAULT, face_shape='long', face_height=1.05, lower_cheek=1.06)
+        photo = self.photo(target)
+        c, report = fit(dict(DEFAULT, face_shape='round'), photo)
+        model, seen = report['outline']['model'], report['outline']['photo']
+        for key in ('largo', 'nariz', 'boca', 'mandibula'):
+            self.assertAlmostEqual(model[key], seen[key], delta=.02, msg=key)
+        self.assertNotEqual(c['face_shape'], 'round')
         self.assertIn('face_shape', report['changed'])
-        self.assertAlmostEqual(report['outline']['model'][1], report['outline']['photo'][1], delta=.02)
         validate(c)
 
     def test_locked_and_older_files(self):
         target = dict(DEFAULT, face_shape='long', face_height=1.05)
-        c, report = fit(dict(DEFAULT, face_shape='round'), self.photo(target), {'face_shape', 'face_height'})
-        self.assertEqual((c['face_shape'], c['face_height']), ('round', DEFAULT['face_height']))
+        locked = {'face_shape', 'face', 'face_height', 'lower_cheek', 'cheeks', 'jaw'}
+        c, _ = fit(dict(DEFAULT, face_shape='round'), self.photo(target), locked)
+        self.assertEqual({k: c[k] for k in locked}, {k: dict(DEFAULT, face_shape='round')[k] for k in locked})
         c, report = fit(DEFAULT, reference())
         self.assertNotIn('outline', report)
 
     def test_rejects_cropped_outline(self):
         r = reference()
-        r['outline'] = dict(sides=[[150.,140.],[170.,140.]], chin=[160.,400.])
+        r['outline'] = dict(contour=[[150.,140.],[170.,140.],[170.,400.],[150.,400.]]*3, chin=[160.,400.])
         with self.assertRaises(ValueError):
             fit(DEFAULT, r)
+
+    def test_beard_volume_from_the_photo(self):
+        from fit_face import BEARD_DROP, BEARD_GAIN
+        bearded = dict(DEFAULT, beard=True)
+        c, report = fit(bearded, self.photo(bearded, beard_below=.2))
+        iod = 6.404  # cm, default head
+        self.assertAlmostEqual(c['beard_volume'], (.2*iod-BEARD_DROP)/BEARD_GAIN, delta=.05)
+        self.assertIn('beard_volume', report['changed'])
+        c, _ = fit(dict(DEFAULT, beard=False), self.photo(bearded, beard_below=.2))
+        self.assertEqual(c['beard_volume'], 0.)
+        c, _ = fit(bearded, self.photo(bearded, beard_below=.2), {'beard_volume'})
+        self.assertEqual(c['beard_volume'], 0.)
+
+    def test_glasses_leave_the_eyes(self):
+        r = reference()
+        r['features']['eye_left'] = [[120.,130.],[150.,130.]]   # eyes look small through lenses
+        r['features']['eye_right'] = [[120.,130.],[150.,130.]]
+        plain, _ = fit(DEFAULT, r)
+        worn, report = fit(dict(DEFAULT, glasses=True), r)
+        self.assertLess(plain['eye_size'], DEFAULT['eye_size'])
+        self.assertEqual((worn['eye_size'], worn['lid_rest']), (DEFAULT['eye_size'], DEFAULT['lid_rest']))
+        self.assertTrue(report['glasses_guard'])

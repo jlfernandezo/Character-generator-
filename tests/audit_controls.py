@@ -24,7 +24,7 @@ def measure(preset, budget):
     seen = set()
     for name, control in CONTROLS.items():
         if name == 'lid_rest' and recipe['face_rig'] != 'basic': continue
-        if name in ('beard_line','moustache_fullness') and not recipe['beard']: continue
+        if name in ('beard_line','moustache_fullness','beard_volume') and not recipe['beard']: continue
         if name == 'forelock_drop' and (recipe['cut'] != 'swept' or recipe['cap']): continue
         if not control.affects_mesh:
             continue

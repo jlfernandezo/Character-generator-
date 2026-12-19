@@ -49,8 +49,8 @@ def reference(points, size, yaw=0.):
     out = dict(yaw=yaw, profile=profile.tolist(), eyes=eyes.tolist(), nose=nose.tolist(), mouth=mouth.tolist(),
                features={k:p[v].tolist() for k,v in pairs.items()})
     if yaw == 0:
-        # Face outline: sides at the ears and the lowest point of the chin (with a beard, of the beard).
-        out['outline'] = dict(sides=p[[234,454]].tolist(), chin=p[152].tolist())
+        # Face outline, without the ears; at the bottom it follows a beard if there is one.
+        out['outline'] = dict(contour=p[FACE_OVAL].tolist(), chin=p[152].tolist())
     return out
 
 
@@ -94,6 +94,33 @@ def skin_mask(im, points):
     return out, '%02x%02x%02x' % tuple(int(round(c)) for c in np.clip(colour, 0, 255))
 
 
+def beard_reach(im, points):
+    """How far dark hair runs below the chin point, in iris distances; None without a beard
+    there or when it never ends (a beard over a dark collar cannot be told apart)."""
+    p = np.asarray(points, float)
+    grey = np.asarray(im.convert('L'), np.float32)
+    eyes = p[[468,473]]
+    iod = float(np.linalg.norm(eyes[1]-eyes[0]))
+    axis = (eyes[1]-eyes[0])/iod
+    down = np.array([-axis[1], axis[0]])
+    r = max(2, int(.03*iod))
+    def lum(q):
+        x, y = int(round(q[0])), int(round(q[1]))
+        patch = grey[max(0,y-r):y+r+1, max(0,x-r):x+r+1]
+        return float(np.median(patch)) if patch.size else np.nan
+    skin = np.nanmedian([lum(q) for q in p[SKIN_SAMPLES]])
+    dark = lambda d: lum(p[152]+down*d*iod) < .5*skin
+    if not dark(0.):
+        return None
+    step, d, light = .02, 0., 0
+    while d < .6:
+        d += step
+        light = light+1 if not dark(d) else 0
+        if light == 2:
+            return round(d-2*step, 3)
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
@@ -118,6 +145,10 @@ def main():
             args.mask = args.auto_mask
             # Median of the masked photo: lit, so usually a little lighter than the albedo.
             cfg['skin_photo_rgb'] = tone
+        if 'outline' in cfg:
+            reach = beard_reach(im, points)
+            if reach is not None:
+                cfg['outline']['beard_below'] = reach
         cfg['image'] = os.path.relpath(args.image.resolve(), args.out.parent.resolve())
         if args.mask:
             with Image.open(args.mask) as mask:

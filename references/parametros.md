@@ -1,4 +1,4 @@
-# Catálogo de los 115 controles
+# Catálogo de los 116 controles
 
 Los valores son intensidades. La estatura se expresa en centímetros. Los controles de retrato tienen los valores iniciales indicados abajo. Los restantes se centran en 1. El valor inicial de una plantilla puede diferir del neutro. Para conservar la identidad, leer la receta antes de sustituir un valor. La ropa cubre parte del cuerpo, por lo que algunos ajustes actúan sobre la silueta de las prendas.
 
@@ -146,5 +146,6 @@ Estos ajustes corresponden al acabado natural. Al usar una foto, comparar en una
 | `lower_cheek` | 0.90–1.10 | 1 | Ajusta el volumen entre pómulo y mandíbula. |
 | `beard_line` | 0–1 | 0.65 | Sube el borde de la barba en las mejillas sin cambiar la patilla. Requiere barba. |
 | `moustache_fullness` | 0–1 | 0.48 | Ajusta espesor, amplitud y caída del bigote. Requiere barba. |
+| `beard_volume` | 0–1 | 0 | Separa la barba de la mandíbula: unos 1,1 cm a lo largo de la mandíbula y 1,2 cm más bajo el mentón con 1. Con volumen añade una capa interior de vello. Requiere barba y acabado natural. |
 | `hair_gray` | 0–1 | 0 | Mezcla hebras grises, más frecuentes en el contorno del pelo que en cejas y bigote. No modifica la malla. |
 | `forelock_drop` | 0–1 | 0.48 | Baja el volumen del peinado `swept` y hace más visible la raya lateral. Se omite con gorra. |
