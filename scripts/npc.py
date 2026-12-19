@@ -15,6 +15,12 @@ ROOT = Path(__file__).resolve().parent
 TEXTURES = (512, 1024, 2048)
 MIN_TRIANGLES = 4000
 SOURCE = 100000
+# Skeletons of other games the NPC can be exported with (presets/<name>_rig.json).
+RIGS = ('sms2',)
+
+
+def rig_preset(name):
+    return ROOT.parent/'presets'/(name+'_rig.json')
 # Below this the generator only allows NPC levels: their look comes from the bake.
 REGULAR_MIN = 10000
 
@@ -24,10 +30,12 @@ def source_cap(caps):
     return caps[0] if caps[0] >= 60000 else None
 
 
-def bake(blender, level_blend, source_blend, out_glb, size, preview=None):
+def bake(blender, level_blend, source_blend, out_glb, size, preview=None, rig=None):
     cmd = [blender, '-b', str(level_blend), '--factory-startup', '--disable-autoexec', '-t', '6',
            '--python-exit-code', '1', '-P', str(ROOT/'npc_bake.py'), '--',
            str(out_glb), str(source_blend), str(size)]+([str(preview)] if preview else [])
+    if rig:
+        cmd += ['--rig', str(rig_preset(rig))]
     log = Path(out_glb).with_suffix('.log')
     with log.open('w') as f:
         result = subprocess.run(cmd, cwd=Path(out_glb).parent, stdout=f, stderr=subprocess.STDOUT)
@@ -41,8 +49,12 @@ def bake(blender, level_blend, source_blend, out_glb, size, preview=None):
 
 
 def patch(path, limits):
-    """Joint limits as in the level and alpha MASK on every cut-out material."""
-    joints.patch_glb(path, limits)
+    """Joint limits as in the level and alpha MASK on every cut-out material.
+
+    With another game's skeleton the limits are left out: they are written in the
+    generator's bone names and rest axes."""
+    if limits is not None:
+        joints.patch_glb(path, limits)
     doc, chunks = joints.read_glb(path)
     for mat in doc.get('materials', []):
         if mat.get('alphaMode') == 'BLEND':
@@ -74,8 +86,8 @@ def _bind(doc, raw, offset):
     return dict(zip(names, rest))
 
 
-def verify(path, level_path, cap, level_report):
-    """Check the NPC against the level it was baked from."""
+def verify(path, level_path, cap, level_report, rig=None):
+    """Check the NPC against the level it was baked from, or against the skeleton preset."""
     doc, raw, offset = _load(path)
 
     def check(ok, msg):
@@ -85,8 +97,25 @@ def verify(path, level_path, cap, level_report):
     check(len(doc.get('skins', [])) == 1, 'debe tener un solo esqueleto')
     level_doc, level_raw, level_offset = _load(level_path)
     mine, theirs = _bind(doc, raw, offset), _bind(level_doc, level_raw, level_offset)
+    if rig:
+        preset = json.loads(rig_preset(rig).read_text(encoding='utf8'))
+        names = {n['name'] for n in doc['nodes']}
+        check(set(mine) == set(preset['parents']), 'huesos distintos del esqueleto '+rig)
+        parent = {c: i for i, n in enumerate(doc['nodes']) for c in n.get('children', [])}
+        for i, node in enumerate(doc['nodes']):
+            if node['name'] in preset['parents']:
+                up = doc['nodes'][parent[i]]['name'] if i in parent else None
+                check(up == (preset['parents'][node['name']] or preset['armature']), 'jerarquía distinta en '+node['name'])
+        need = {'piel', 'ropa', 'zapatos'}
+        check(need <= names, 'faltan mallas '+', '.join(sorted(need-names)))
+        # Same skeleton, turned round: the bone lengths do not change.
+        inv = {v: k for k, v in preset['bones'].items()}
+        length = lambda bind: {k: float(np.linalg.norm(np.linalg.inv(m.T)[:3, 3])) for k, m in bind.items()}
+        a, b = length(mine), length({preset['bones'][k]: v for k, v in theirs.items()})
+        check(all(abs(a[k]-b[k]) < 1e-3 for k in a), 'reposo distinto del nivel')
+        theirs = mine
     check(set(mine) == set(theirs), 'huesos distintos del nivel')
-    check(all(np.allclose(mine[k], theirs[k], atol=1e-4) for k in mine), 'reposo distinto del nivel')
+    check(rig or all(np.allclose(mine[k], theirs[k], atol=1e-4) for k in mine), 'reposo distinto del nivel')
     opaque, masked, total, lowest = [], [], 0, np.inf
     morphs = []
     for node in doc['nodes']:
@@ -123,7 +152,7 @@ def verify(path, level_path, cap, level_report):
     if level_report['face']['rig'] == 'basic':
         check(set(MORPHS) <= set(morphs), 'morfos faciales incompletos')
     clips = {a.get('name') for a in doc.get('animations', [])}
-    check(clips == {a.get('name') for a in level_doc.get('animations', [])}, 'clips distintos del nivel')
+    check(clips == (set() if rig else {a.get('name') for a in level_doc.get('animations', [])}), 'clips distintos del nivel')
     sizes = set()
     for tex in (pbr_tex for m in doc['materials'] if m['name'] in opaque for pbr_tex in
                 (m['pbrMetallicRoughness']['baseColorTexture'], m['normalTexture'], m['occlusionTexture'])):
@@ -132,7 +161,7 @@ def verify(path, level_path, cap, level_report):
         data = raw[offset+view.get('byteOffset', 0):offset+view.get('byteOffset', 0)+view['byteLength']]
         sizes.add(_image_size(data))
     check(len(sizes) == 1, 'texturas de tamaños distintos')
-    return dict(file=Path(path).name, triangles=total, draw_calls=len(opaque)+len(masked),
+    return dict(file=Path(path).name, rig=rig or 'generador', triangles=total, draw_calls=len(opaque)+len(masked),
                 materials=sorted(set(opaque))+sorted(set(masked)), texture=next(iter(sizes))[0],
                 bytes=len(raw), clips=sorted(c for c in clips if c))
 
