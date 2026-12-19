@@ -237,7 +237,7 @@ def main():
    if result.returncode:raise SystemExit(logfile.read_text(errors='replace')[-3500:]+'\nFalló Blender')
   if args.npc:
    # The bake reads folds, seams and the face from a dense build of the same recipe.
-   origin=npc.source_cap(c['triangles'])
+   origin=npc.source_cap(c['triangles'], avatar_kit=args.avatar_kit)
    source_blend=tmp/(name+'-'+str(origin)+'.blend') if origin else tmp/'_fuente-npc.blend'
    if not origin:build_level('_fuente-npc',npc.SOURCE,False,False)
   for cap in c['triangles']:

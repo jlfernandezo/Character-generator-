@@ -58,9 +58,11 @@ python -B scripts/create.py --preset mateo --outfit office --vest --npc --rig sm
 
 ![El mismo kit en Godot con cinco combinaciones de controles y estaturas](examples/Avatar/Kit-conductor.jpg)
 
+El kit usa una fuente interna de 100.000 triángulos incluso si se pide un nivel de 60.000 o más. Así se exportan los morfos en cada nivel. Si la receta ya está en un extremo de un control, solo se genera el morfo hacia el extremo opuesto.
+
 Junto a `<nombre>-<límite>-npc.glb` sale `<nombre>-<límite>-kit.json`:
 
-- **Morfos.** El GLB lleva dos shape keys por control anatómico, `<control>.max` y `<control>.min`: 108 controles y 216 morfos en cuerpo, rostro, retrato y detalle. El generador construye la misma malla para cualquier valor de un control, así que cada morfo es exacto: es la diferencia entre la receta base (el control en su valor por defecto) y la receta con el control en su máximo o su mínimo. Se trasladan a la malla reducida como los morfos faciales, pieza por pieza (ropa, pelo y chaleco incluidos).
+- **Morfos.** El GLB lleva hasta dos shape keys por control anatómico, `<control>.max` y `<control>.min`: hasta 108 controles y 216 morfos en cuerpo, rostro, retrato y detalle. El generador construye la misma malla para cualquier valor de un control, así que cada morfo es exacto: es la diferencia entre la receta base (el valor del control en la receta exportada) y la receta con el control en su máximo o su mínimo. Se trasladan a la malla reducida como los morfos faciales, pieza por pieza (ropa, pelo y chaleco incluidos).
 - **Pesos.** Con el control en `v` (base `b`, extremos `min` y `max`): `<control>.max` pesa `(v-b)/(max-b)` si `v > b`; `<control>.min` pesa `(b-v)/(b-min)` si `v < b`.
 - **Huesos.** Para cada morfo, el JSON guarda cuánto se mueven la cabeza y la cola de cada hueso, en metros, en ejes de Godot y en el espacio del esqueleto. El juego mueve el reposo de los huesos y recalcula las matrices de enlace de la piel (`B1 = G1⁻¹ · G0 · B0`), para que la malla no se mueva dos veces.
 - **Estatura.** Es una escala uniforme del personaje: estatura / estatura base.

@@ -48,6 +48,18 @@ class AvatarKit(unittest.TestCase):
             np.testing.assert_allclose(got, want[p], atol=1e-4, err_msg=p)
         self.assertGreater(half, c.default)
 
+    def test_preset_and_endpoint(self):
+        recipe = {**create.DEFAULT, **create.PRESETS['ana'], 'build': CONTROLS['build'].low}
+        kit = avatar_kit.compute(recipe, 8000, keys=['build', 'nose'])
+        self.assertEqual(kit['controls']['nose']['base'], recipe['nose'])
+        self.assertEqual(kit['controls']['build']['morphs'], ['build.max'])
+        rest, bones = avatar_kit._build(recipe, 8000)
+        end, target = avatar_kit._build({**recipe, 'build': CONTROLS['build'].high}, 8000)
+        for p, (idx, delta) in kit['morphs']['build.max'].items():
+            np.testing.assert_allclose(rest[p][idx] + delta, end[p][idx], atol=1e-4)
+        for name, delta in kit['bones']['build.max'].items():
+            np.testing.assert_allclose(np.array(bones[name]) + delta, target[name], atol=1e-6)
+
     def test_bones(self):
         moved = self.kit['bones']['shoulders.max']
         for side in ('Left', 'Right'):

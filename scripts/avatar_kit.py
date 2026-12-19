@@ -40,17 +40,17 @@ def controls(recipe=None):
 
 
 def compute(recipe, limit, keys=None, log=None):
-    """Morfos y huesos del kit para la receta (los controles toman su valor por defecto como base)."""
+    """Morfos y huesos del kit para la receta (la base es la misma receta que se exporta)."""
     base = dict(recipe)
     for k in controls():
-        base[k] = CONTROLS[k].default
+        base.setdefault(k, CONTROLS[k].default)
     parts0, bones0 = _build(base, limit)
     morphs, bones, info = {}, {}, {}
     for k in keys or controls():
         c = CONTROLS[k]
-        info[k] = dict(low=c.low, high=c.high, base=c.default, label=c.label, region=c.region, level=c.level, morphs=[])
+        info[k] = dict(low=c.low, high=c.high, base=base[k], label=c.label, region=c.region, level=c.level, morphs=[])
         for end, value in (('max', c.high), ('min', c.low)):
-            if abs(value - c.default) < 1e-9:
+            if abs(value - base[k]) < 1e-9:
                 continue
             parts, bns = _build({**base, k: value}, limit)
             if set(parts) != set(parts0) or any(parts[p].shape != parts0[p].shape for p in parts0):
