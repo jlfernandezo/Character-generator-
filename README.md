@@ -23,6 +23,7 @@ El color y el relieve se proyectan desde una versión de 100.000 triángulos de 
 | `--npc-texture 512`, `1024` o `2048` | Lado de las tres texturas. 1024 por defecto. La cabeza recibe unas 2,6 veces más píxeles por centímetro que el cuerpo |
 
 - Con `--npc` los niveles, salvo el que sirve de fuente, omiten los brillos oculares, el menisco y las uñas. Bajo 12.000 también omiten las pestañas y dan menos triángulos a las manos. Ese presupuesto pasa a la cara y a la silueta de la ropa. El GLB normal del nivel también cambia.
+- La vista previa del NPC usa OpenImageDenoise cuando Blender lo incluye. En otras compilaciones se renderiza sin reducción de ruido.
 - Cada NPC tarda unos dos minutos en CPU. Si no pediste un nivel de 60.000 o más, se suma la construcción interna de la fuente.
 - El informe `*-control.json` guarda en `npc` los triángulos, las llamadas de dibujo, los materiales, el tamaño de textura y la cobertura del atlas. La verificación compara el reposo con el nivel y revisa UV, pesos, suelo, clips y texturas.
 - En Godot el mapa ORM se importa como oclusión y rugosidad. Si la escena usa SSAO, revisar que los pliegues no queden demasiado oscuros. Para muchos NPC conviene compartir el material de pelo entre instancias del mismo personaje.
