@@ -564,8 +564,28 @@ for o in pieces:
     region = key(o)[0][:2]
     name = next((m for m, regions in RIG['meshes'].items() if region in regions), 'ropa') if RIG else 'NPC · cuerpo'
     groups.setdefault(name, []).append(o)
+def same_keys(objs):
+    """Blender's join keeps only the shape keys of the active mesh: give every piece the same set first (a piece
+    that a morph does not move keeps its rest shape in it)."""
+    names = []
+    for o in objs:
+        for kb in (o.data.shape_keys.key_blocks if o.data.shape_keys else ()):
+            if kb.name not in names:
+                names.append(kb.name)
+    if not names:
+        return
+    for o in objs:
+        if not o.data.shape_keys:
+            o.shape_key_add(name=names[0], from_mix=False)
+        have = {kb.name for kb in o.data.shape_keys.key_blocks}
+        for n in names:
+            if n not in have:
+                o.shape_key_add(name=n, from_mix=False).value = 0
+
+
 bodies = []
 for name, objs in groups.items():
+    same_keys(objs)
     select(objs, objs[0])
     if len(objs) > 1:
         bpy.ops.object.join()
@@ -580,6 +600,7 @@ for o in cards:
     masked.setdefault(cutout(o).name, []).append(o)
 extra = []
 for name, objs in masked.items():
+    same_keys(objs)
     select(objs, objs[0])
     if len(objs) > 1:
         bpy.ops.object.join()

@@ -32,6 +32,11 @@ def make(k,c,r,met,bump):
 
 cap=int(args[1]);demo=bool(int(args[2]));sc.cycles.samples=int(args[3])
 with gzip.open('data.gz','rt') as file:recipe,mats,objs,hand,uv,face=json.load(file)
+# --avatar-kit: one shape key per control and end (avatar_kit.py), carried to the reduced mesh like the face morphs.
+kit=None;kit_source={}
+if os.getenv('KIT')=='1':
+ import avatar_kit
+ kit=avatar_kit.load('kit.npz');kit_parts={p for m in kit['morphs'].values() for p in m}
 natural=recipe.get('finish')=='natural'
 sc['acabado_natural']=natural
 mt={k:make(k,*v) for k,v in mats.items()}
@@ -115,6 +120,7 @@ for s,k,v,f in objs:
   ob.select_set(False)
  parts.append((ob,s,k))
  if face and s[:2] in ('01','02') and (s+'|'+k in face['jaw'] or k in fc.EYEBALL):source[ob.name]=(np.array(v)*scale,f)
+ if kit and s+'|'+k in kit_parts:kit_source[ob.name]=(np.array(v)*scale,f,s+'|'+k)
 reports={}
 if recipe.get('assets'):
  import asset_fit
@@ -199,6 +205,33 @@ for ob,s,k in parts:
  if not len(ob.data.polygons):raise ValueError('Pieza vacía '+ob.name)
  ob.data.polygons.foreach_set('use_smooth',[True]*len(ob.data.polygons))
  rig.bind(ob,s,arm,bones,scale,face_setup(ob,s,k) if ob.name in source else extra_weights.get(ob))
+def kit_setup(ob,sv,sf,key):
+ """Avatar kit morphs: each vertex of the reduced piece takes the displacement of its nearest point on the full
+ piece (barycentric on that face), for every control and end."""
+ from mathutils.bvhtree import BVHTree
+ from mathutils.interpolate import poly_3d_calc
+ mesh=ob.data;n=len(mesh.vertices);co=np.empty(3*n,np.float32);mesh.vertices.foreach_get('co',co);co=co.reshape(-1,3)
+ tree=BVHTree.FromPolygons(sv.tolist(),[tuple(p) for p in sf])
+ wide=max(len(p) for p in sf);rows=np.zeros((n,wide),int);wts=np.zeros((n,wide))
+ for i,p in enumerate(co):
+  where,_,index,_=tree.find_nearest(Vector(p.tolist()));poly=sf[index]
+  w=poly_3d_calc([Vector(sv[j].tolist()) for j in poly],where)
+  rows[i,:len(poly)]=poly;wts[i,:len(poly)]=w
+ if not mesh.shape_keys:ob.shape_key_add(name='Basis',from_mix=False)
+ added=[]
+ for name,parts in kit['morphs'].items():
+  if key not in parts:continue
+  idx,d=parts[key];dense=np.zeros((len(sv),3));dense[idx]=d*scale
+  delta=(dense[rows]*wts[...,None]).sum(1)
+  if np.abs(delta).max()<1e-7:continue
+  block=ob.shape_key_add(name=name,from_mix=False);block.data.foreach_set('co',(co+delta).astype(np.float32).ravel());block.value=0;added.append(name)
+ return added
+if kit:
+ counts={}
+ for ob,s,k in parts:
+  if ob.name in kit_source:counts[ob.name]=kit_setup(ob,*kit_source[ob.name])
+ Path('kit-export.json').write_text(json.dumps(dict(parts={n:len(v) for n,v in counts.items()},morphs=sorted({m for v in counts.values() for m in v}),
+  missing=sorted(ob.name for ob,s,k in parts if ob.name not in kit_source))))
 rig.movement(arm,demo,recipe['phone'])
 frames=rig.hand_frames(hand,recipe,bones,scale)
 clips=json.loads(Path('poses.json').read_text()) if Path('poses.json').exists() else {}

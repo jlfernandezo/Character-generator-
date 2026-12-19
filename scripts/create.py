@@ -145,6 +145,7 @@ def main():
  ap.add_argument('--npc',action='store_true',help='Añadir por nivel un GLB para juego con un solo material horneado desde 100.000 triángulos (admite desde 4000)')
  ap.add_argument('--npc-texture',type=int,default=1024,help='Lado de las texturas del NPC: 512, 1024 o 2048')
  ap.add_argument('--rig',choices=('generador','sms2'),default='generador',help='Esqueleto del NPC: el del generador o el de los pasajeros de SMS2 (nombres, ejes y mallas piel, ropa, zapatos y pelo)')
+ ap.add_argument('--avatar-kit',action='store_true',help='Kit de avatar: un morfo por control (máximo y mínimo) y el desplazamiento de los huesos, para ajustar el personaje en el juego (requiere --npc --rig sms2)')
  ap.add_argument('--poses',type=Path,help='Archivo JSON de clips de manos que se hornean en el GLB como pose_<nombre>')
  ap.add_argument('--pose-presets',type=Path,nargs='+',default=[],help='Presets de mano propios; pisan a los del generador con el mismo nombre')
  ap.add_argument('--strict',action='store_true',help='Fallar si una pose pide algo fuera de la anatomía en vez de recortarlo')
@@ -199,6 +200,7 @@ def main():
  if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
  rig=None if args.rig=='generador' else args.rig
  if rig and c['face_rig']!='none':ap.error('--rig sms2 usa los 53 huesos del cuerpo: quitar --face-rig basic')
+ if args.avatar_kit and rig!='sms2':ap.error('--avatar-kit requiere --npc --rig sms2')
  if c.get('phone_action') in ('read','browse'):args.demo=True
  blender=shutil.which('blender')
  if not blender:raise SystemExit('Requiere Blender 4.3 en PATH')
@@ -217,14 +219,21 @@ def main():
   (tmp/(name+'-receta.json')).write_text(json.dumps(portable(c,out),indent=2))
   if clips:(tmp/'poses.json').write_text(json.dumps(clips))
   results=[]
+  kits={}
   def build_level(stem,cap,demo,portrait,game=False):
+   kit=args.avatar_kit and game
+   if kit:
+    import avatar_kit
+    print(stem,'kit de avatar: morfos de',len(avatar_kit.controls()),'controles',flush=True)
+    kits[stem]=avatar_kit.compute(c,cap)
+    avatar_kit.save(kits[stem],tmp/'kit.npz')
    try:geometry.build(c,cap,tmp/'data.gz',source,pbr)
    except ValueError as exc:ap.error(str(exc))
    cmd=[blender,'-b','--factory-startup','--disable-autoexec','-t','6','--python-exit-code','1','-P',str(ROOT/'export.py'),'--',stem,str(cap),str(int(demo)),str(max(2,args.samples)),str(int(portrait))]
    if addon:cmd.append(addon)
    logfile=tmp/'build.log'
    with logfile.open('w') as log:
-    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0'})
+    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0','KIT':'1' if kit else '0'})
    if result.returncode:raise SystemExit(logfile.read_text(errors='replace')[-3500:]+'\nFalló Blender')
   if args.npc:
    # The bake reads folds, seams and the face from a dense build of the same recipe.
@@ -237,7 +246,8 @@ def main():
    build_level(stem,cap,args.demo,args.portrait,args.npc and cap!=origin)
    skeleton=json.loads((tmp/'skeleton.json').read_text())
    limits=joints.embed(skeleton,tmp/(stem+'.glb'),c['joint_laxity'])
-   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'))
+   kit_names=[m for k in kits.get(stem,{}).get('controls',{}).values() for m in k['morphs']]
+   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'),kit=kit_names)
    if c.get('assets'):
     fit=json.loads((tmp/'fit.json').read_text())
     if set(fit)!=set(report['external']):raise ValueError('Faltan recursos externos en GLB')
@@ -270,6 +280,9 @@ def main():
     info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'),rig)
     npc.patch(glb,None if rig else limits)
     report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report,rig),**info}
+    if stem in kits:
+     import avatar_kit
+     report['avatar_kit']=avatar_kit.write_json(kits[stem],c,skeleton,npc.rig_preset(rig),tmp/(stem+'-kit.json'),json.loads((tmp/'kit-export.json').read_text()))
    results.append(report)
    print(stem,report['triangles'],'triángulos',len(report['hierarchy']),'huesos',flush=True)
    if args.npc:print(stem+'-npc',report['npc']['triangles'],'triángulos',report['npc']['draw_calls'],'materiales',flush=True)
