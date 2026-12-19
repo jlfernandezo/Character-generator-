@@ -437,6 +437,62 @@ if recipe.get('glasses'):
   line(rim,np.vstack(([hinge],side,hook)),.075,n=sides,h=reach)
  x=L(-.82,.82,5 if budget<30000 else 9)
  tube(rim,xyz(x,np.maximum(wrap(x)+.05,root+.25),1.05+.22*(1-(x/.82)**2)),.07,n=sides)
+def worn(sec):
+ """Vertices of a built section in the head frame of the face part (cm, before shape morphs)."""
+ vs=[np.concatenate(v[0]) for (s_,k_),v in geo.meshes.items() if s_==sec and v[0]]
+ return np.concatenate(vs)-A([-1,3.7,167]) if vs else np.zeros((0,3))
+def ear_reach(head,s):
+ near=head[(abs(head[:,2]+1)<2.6)&(head[:,1]>-3.5)&(head[:,1]<2.5)&(head[:,0]*s>0)]
+ return float(abs(near[:,0]).max()) if len(near) else 7.6
+if recipe.get('headphones'):
+ # Over-ear headphones: cups over the measured ears, a band that clears this haircut.
+ part('12 Audífonos',[-1,3.7,167],rot(0,0,0))
+ shell=mat('Carcasa',recipe.get('headphones_color','23252b'),.42,.15)
+ cushion=mat('Almohadilla','17171a',.82)
+ head=worn('01 Rostro');top=np.concatenate([head,worn('03 Cabello')])
+ sides=6 if budget<30000 else 10
+ cy,cz=-.7,-1.1
+ cups=[]
+ for s in [-1,1]:
+  ear=ear_reach(head,s)
+  ball(shell,[s*(ear+1.05),cy,cz],[1.15,3.25,3.85],n=2*sides+4,h=sides+3)
+  t=polar(4*sides)
+  tube(cushion,close(xyz(s*(ear+.2)+0*t,cy+2.75*cos(t),cz+3.3*sin(t))),.55,n=sides)
+  cups.append(s*(ear+1.05))
+ centre=A([0.,cy,1.9]);slab=top[abs(top[:,1]-cy)<1.6]
+ phi=L(0,pi,25 if budget<30000 else 41);band=[]
+ for f in phi:
+  d=A([cos(f),0.,sin(f)]);rel=slab-centre;dist=np.linalg.norm(rel,axis=1)
+  cone=rel@d>dist*cos(np.radians(7))
+  band.append(centre+d*((dist[cone].max() if cone.any() else 9.)+.55))
+ band=np.vstack(([cups[1],cy,cz+3.2],band,[cups[0],cy,cz+3.2]))
+ line(shell,band,.78,.26,n=sides,h=len(band)*2,ref=[0,1,0])
+if recipe.get('mask'):
+ # A face mask pulled taut: over the nose, straight down to the chin, off the beard.
+ part('12 Mascarilla',[-1,3.7,167],rot(0,0,0))
+ cloth=mat('Mascarilla',recipe.get('mask_color','dde6ee'),.86)
+ loop=mat('Elástico','e9eef2',.7)
+ nx,nz=(13,11) if budget<30000 else (25,21)
+ u=L(-1,1,nx)[None,:];v=L(0,1,nz)[:,None]
+ X=6.3*u+0*v
+ Z=(-.95-1.1*u**2)*(1-v)+(-10.7+3.4*u**2)*v
+ Y=front(X,Z)
+ # Nose shape controls push the skin further than the cloth in front of it: leave room over the
+ # nose and over a beard, whose cards stand off the skin.
+ if recipe['beard']:Y=Y+(.75+1.05*recipe.get('beard_volume',0.))*smooth((-Z-4.4)/1.6)
+ Y=Y+.45+.3*abs(u)**3+.65*u**2*v+(.7+.8*max(0,recipe.get('nose',1.)-1))*g(X/1.9)*g((Z+2.7)/1.9)
+ for j in range(nx):
+  z,y=Z[:,j][::-1],Y[:,j][::-1];hull=[0]
+  for i in range(1,len(z)):
+   while len(hull)>1 and (y[hull[-1]]-y[hull[-2]])*(z[i]-z[hull[-2]])<=(y[i]-y[hull[-2]])*(z[hull[-1]]-z[hull[-2]]):hull.pop()
+   hull.append(i)
+  Y[:,j]=np.interp(z,z[hull],y[hull])[::-1]
+ grid(cloth,xyz(X,Y,Z),False,False)
+ for s in [-1,1]:
+  ear=ear_reach(worn('01 Rostro'),s);j=-1 if s>0 else 0
+  for i,dz in [(1,-.4),(nz-3,-1.1)]:
+   a=A([X[i,j],Y[i,j],Z[i,j]]);b=A([s*(ear-.35),-1.9,-1.2+dz])
+   line(loop,[a,(a+b)/2+[s*.6,0,.3],b],.06,n=4,h=10)
 def stitches(k,p,w=.023,step=.52):
  if budget<300000:return
  l=np.cumsum(np.r_[0,np.linalg.norm(np.diff(p,axis=0),axis=1)]);n=int(l[-1]/step)
@@ -847,6 +903,39 @@ for i,(el,wr,axis) in enumerate(zip(elbows[:1],[LW,RW],[[.44,.89,.04],[.47,.04,.
   x,y,w,d=rad(z).T;off=.13*sin(3*t+.14*z)+.1*sin(5*t-.11*z)+.23*g((z-dist+2)/1.56)*cos(t*2)+.062*sin(pi*u)-.023
   tube(fuzz,xyz(x+(w+off)*sin(t),y+(d+off)*cos(t),z),[.006,.009,.002],n=4,cap=False)
 
+if recipe.get('scarf'):
+ # Two loose turns around whatever the neck wears (collar, hood, turtleneck, coat) and a tail
+ # over the chest. Torso section: it follows the build like the garments under it.
+ part('06 Bufanda')
+ knit=mat('Bufanda',recipe.get('scarf_color','8c2f39'),.9,0,.3)
+ cloth=[np.concatenate(v[0]) for (s_,k_),v in geo.meshes.items() if s_[:2] in ('04','05','06') and s_!='06 Bufanda' and v[0]]
+ cloth=np.concatenate(cloth)
+ cloth=cloth[(abs(cloth[:,0])<13)&(cloth[:,2]>139)&(cloth[:,2]<158)]
+ centre=A([0.,.6])
+ ang=np.arctan2(cloth[:,0]-centre[0],cloth[:,1]-centre[1]);rad=np.hypot(cloth[:,0]-centre[0],cloth[:,1]-centre[1])
+ def reach(t,z0,z1):
+  sel=(cloth[:,2]>z0)&(cloth[:,2]<z1)&(np.abs(np.angle(np.exp(1j*(ang-t))))<np.radians(14))
+  return float(rad[sel].max()) if sel.any() else 7.5
+ sides,steps=(6,28) if budget<30000 else (10,56)
+ t=polar(steps)
+ # Overlapping turns of a flat knitted band, sagging a little at the front.
+ for zc,lift,phase in [(146.6,0.,0.),(150.3,.55,1.3)]:
+  r=np.array([reach(a,zc-3.,zc+3.) for a in t])
+  r=np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid')+1.05+lift
+  r=r+.22*sin(5*t+phase)+.15*sin(9*t-phase)
+  ring=xyz(centre[0]+r*sin(t),centre[1]+r*cos(t),zc-.7*cos(t)+.25*sin(3*t+phase))
+  tube(knit,np.vstack((ring,ring[:2])),2.65+.25*sin(4*t+phase)[list(range(len(t)))+[0,1]],.85,n=sides,ref=[0,0,1],q=.6)
+ # Tail: down the chest just left of the centre, on the outermost layer.
+ torso=[np.concatenate(v[0]) for (s_,k_),v in geo.meshes.items() if s_[:2] in ('05','06') and s_!='06 Bufanda' and v[0]]
+ torso=np.concatenate(torso)
+ zs=L(147,127,9 if budget<30000 else 15);tail=[]
+ for z in zs:
+  x=-3.6-.06*(147-z)
+  near=torso[(abs(torso[:,2]-z)<1.6)&(abs(torso[:,0]-x)<1.8)]
+  y=(near[:,1].max() if len(near) else 12.)+1.0
+  tail.append([x,y,z])
+ tail=A(tail);tail[0,1]=max(tail[0,1],centre[1]+reach(np.arctan2(tail[0,0],tail[0,1]),144,150)+1.2)
+ line(knit,tail,[2.6,2.4,2.5,2.7],.55,n=sides,h=len(tail)*2,ref=[1,0,0],q=.6)
 # Mirror the relaxed right arm across the sagittal plane. Reverse winding once.
 for (sec,key),(vs,fs,n) in list(meshes.items()):
  if sec[:2] not in ('09','10','11'):continue

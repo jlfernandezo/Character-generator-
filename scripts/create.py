@@ -13,7 +13,7 @@ FACE_RIGS=('none','basic')
 DEFAULT=dict(name='Mateo',sex='male',detail='auto',seed=42,cut='swept',
              face_shape='oval',finish='natural',
              beard=True,watch=True,cap=False,backpack=False,purse=False,bag=False,phone=False,jewelry=False,skin='c48260',hair='251a19',eyes='6b492e',
-             shirt='245051',tee='eddfc6',pants='966042',face_rig='none',glasses=False,glasses_color='2f3c4f',triangles=[80000])
+             shirt='245051',tee='eddfc6',pants='966042',face_rig='none',glasses=False,glasses_color='2f3c4f',headphones=False,headphones_color='23252b',mask=False,mask_color='dde6ee',scarf=False,scarf_color='8c2f39',triangles=[80000])
 DEFAULT.update({k:v[0] for k,v in GARMENTS.items()})
 DEFAULT.update({k:v.default for k,v in CONTROLS.items()})
 PRESETS={'ana':dict(name='Ana',sex='female',seed=21,height=167,build=.98,face=.98,jaw=.95,nose=.94,
@@ -62,7 +62,7 @@ def recipe(args):
  for key in DEFAULT:
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
  if not re.fullmatch(r'[\w-]{1,48}',c['name']):raise ValueError('Nombre de 1 a 48 letras, números, _ o -')
- for key in ('skin','hair','eyes','shirt','tee','pants','glasses_color'):
+ for key in ('skin','hair','eyes','shirt','tee','pants','glasses_color','headphones_color','mask_color','scarf_color'):
   c[key]=c[key].lstrip('#').lower()
   if not re.fullmatch('[a-f0-9]{6}',c[key]):raise ValueError(key+' requiere 6 dígitos hexadecimales')
  for key,choices in GARMENTS.items():
@@ -131,7 +131,7 @@ def main():
   elif key=='sex':ap.add_argument('--sex',choices=['male','female'])
   elif key=='finish':ap.add_argument('--finish',choices=['natural','classic'])
   elif key=='detail':ap.add_argument('--detail',choices=LEVELS)
-  elif key=='glasses_color':ap.add_argument('--glasses-color',help='Color de la montura RRGGBB')
+  elif key in ('glasses_color','headphones_color','mask_color','scarf_color'):ap.add_argument('--'+key.replace('_','-'),help=dict(glasses_color='Color de la montura',headphones_color='Color de los audífonos',mask_color='Color de la mascarilla',scarf_color='Color de la bufanda')[key]+' RRGGBB')
   elif key=='triangles':ap.add_argument('--triangles',type=int,nargs='+')
   else:ap.add_argument('--'+key,type=type(value))
  ap.add_argument('--calibrate-views',type=Path,nargs='+',help='JSON de control frontal y oblicuos en el mismo orden')

@@ -163,6 +163,9 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | Reloj en la muñeca derecha | `--watch` | `--no-watch` |
 | Aros y collar | `--jewelry` | `--no-jewelry` |
 | Lentes de montura metálica, pieza de la cabeza | `--glasses` (color con `--glasses-color`) | `--no-glasses` |
+| Audífonos de diadema | `--headphones` (`--headphones-color`) | `--no-headphones` |
+| Mascarilla | `--mask` (`--mask-color`) | `--no-mask` |
+| Bufanda | `--scarf` (`--scarf-color`) | `--no-scarf` |
 
 Para elegir un smartphone de una, dos o tres cámaras usa `--smartphone compact`, `standard` o `pro`. El modelo activa el teléfono. Cambia solo la funda con `--case-color 537a83`. La pantalla y las cámaras tienen texturas distintas en detalle bajo y medio.
 

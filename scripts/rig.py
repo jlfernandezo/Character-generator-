@@ -27,6 +27,34 @@ def ramp(t):
     t=np.clip(t,0,1)
     return t*t*(3-2*t)
 
+def shoulders(points,bones,w):
+    """Let the upper torso of a garment follow the clavicle and the arm near each shoulder.
+
+    Only the sleeves used to follow the arm: raising it pinched the seam against a torso
+    that stayed with the spine. The blend starts 8.5 cm inside the shoulder joint and
+    17 cm below it; past the joint the upper arm leads."""
+    x,y,z=points.T
+    for side,s in (('Left',1),('Right',-1)):
+        sh=bones[side+'UpperArm'][0]
+        share=(x*s>0)*ramp((x*s-(abs(sh[0])-8.5))/8.5)*ramp((z-(sh[2]-17))/11)
+        lead=ramp((x*s-(abs(sh[0])-2.5))/5)*.5
+        for k in w:w[k]=w[k]*(1-share)
+        w[side+'Shoulder']=w.get(side+'Shoulder',0)+share*(1-lead)
+        w[side+'UpperArm']=w.get(side+'UpperArm',0)+share*lead
+    return w
+
+def hinge(points,bones,bone,inner,narrow,wide,shift):
+    """Blend into a hinge bone: narrow on the inner side of the fold, wide and shifted toward
+    the child on the outer side. The inner skin folds instead of collapsing into itself and
+    the elbow point or the kneecap keeps its volume."""
+    h,t,_=bones[bone];axis=(t-h)/np.linalg.norm(t-h)
+    rel=points-h;along=rel@axis
+    radial=rel-along[:,None]*axis
+    side=np.asarray(inner,float);side=side-(side@axis)*axis;side/=np.linalg.norm(side)
+    f=.5+.5*(radial@side)/np.maximum(np.linalg.norm(radial,axis=1),1e-6)
+    width=wide-(wide-narrow)*f
+    return ramp((along+width/2-shift*(1-f))/width)
+
 def weights(section,points,bones):
     x,y,z=points.T
     prefix=section[:2];side='Left' if section.endswith(' L') else 'Right'
@@ -52,15 +80,18 @@ def weights(section,points,bones):
         a=ramp((z-97)/16)
         b=ramp((z-111)/14)
         c=ramp((z-125)/14)
-        return {'Hips':1-legs-a,'Spine':a-b,'Chest':b-c,'UpperChest':c,
-                'LeftUpperLeg':left*(legs-knee),'RightUpperLeg':(1-left)*(legs-knee),
-                'LeftLowerLeg':left*knee,'RightLowerLeg':(1-left)*knee}
+        w={'Hips':1-legs-a,'Spine':a-b,'Chest':b-c,'UpperChest':c,
+           'LeftUpperLeg':left*(legs-knee),'RightUpperLeg':(1-left)*(legs-knee),
+           'LeftLowerLeg':left*knee,'RightLowerLeg':(1-left)*knee}
+        return shoulders(points,bones,w) if section=='06 Abrigo' else w
     if prefix in ['05','06']:
         a=ramp((z-97)/16);b=ramp((z-111)/14);c=ramp((z-125)/14)
-        return {'Hips':1-a,'Spine':a-b,'Chest':b-c,'UpperChest':c}
+        return shoulders(points,bones,{'Hips':1-a,'Spine':a-b,'Chest':b-c,'UpperChest':c})
     if prefix=='07':
         if 'Pierna' not in section:return {'Hips':one}
-        a=ramp((95-z)/15);b=ramp((56-z)/12)
+        a=ramp((95-z)/15)
+        # The knee folds toward the back of the leg.
+        b=np.minimum(a,hinge(points,bones,side+'LowerLeg',[0,-1,0],6,13,1.5))
         return {'Hips':1-a,side+'UpperLeg':a-b,side+'LowerLeg':b}
     if prefix=='08':
         for name,mask in [('Left',x>0),('Right',x<=0)]:
@@ -73,10 +104,12 @@ def weights(section,points,bones):
         h,t,_=bones[name];d=t-h
         return (points-h)@(d/np.linalg.norm(d))
     if prefix=='09':
-        a=ramp((along(upper)+4)/11);b=ramp((along(lower)+5)/10)
+        # The elbow folds toward the front of the arm.
+        a=ramp((along(upper)+4)/11);b=hinge(points,bones,lower,[0,1,0],4,11,1.2)
         return {side+'Shoulder':1-a,upper:a*(1-b),lower:a*b}
     if prefix!='10':raise ValueError(section)
-    a=ramp((along(lower)+4)/8);b=ramp((along(hand)+2.8)/5.6)
+    a=hinge(points,bones,lower,[0,1,0],4,11,1.2);b=ramp((along(hand)+2.8)/5.6)
+    a=np.maximum(a,b)
     w={upper:1-a,lower:a-b,hand:b.copy()}
     # Each vertex follows the phalanx chains it is closest to. Skin in the webs
     # between two fingers shares both chains, so it stretches as one smooth fold
