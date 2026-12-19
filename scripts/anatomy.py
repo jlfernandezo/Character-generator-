@@ -78,7 +78,10 @@ def fit_sleeve(points, recipe):
     sh = arms(recipe)[0]
     fitted = fit_arm(points, recipe, sleeve=True)
     cap = np.clip((fitted[..., 2] - (sh[2] - 4)) / 11, 0, 1)
-    fitted[..., 2] -= (2.05 + .16 * (-fitted[..., 0] + sh[0])) * cap**2
+    # Lower the cap and draw it toward the shoulder joint: a sleeve hangs from the shoulder
+    # seam instead of standing over it like a shoulder pad.
+    fitted[..., 2] -= (3.55 + .16 * (-fitted[..., 0] + sh[0])) * cap**2
+    fitted[..., :2] = sh[:2] + (fitted[..., :2] - sh[:2]) * (1 - .12 * cap[..., None])
     return fitted
 
 

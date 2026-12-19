@@ -187,6 +187,10 @@ python tests/audit_controls.py mateo > mateo.csv
 
 La auditoría recorre los dos extremos de los 108 controles que modifican la malla, detecta geometría no finita, falta de efecto y desplazamientos idénticos. Para probar un teléfono con la animación de diagnóstico, ejecutar `blender -b modelo.blend -t 4 --python-exit-code 1 -P tests/check_phone.py`. El generador calcula la separación respecto de la mano ya simplificada. Las poses propias pueden requerir ajustar el agarre. En combinaciones extremas revisar la ropa y los accesorios en movimiento.
 
+## Uniones de las extremidades
+
+La parte del torso de poleras, camisas, sobrecamisas y abrigos sigue a la clavícula y al brazo cerca de cada hombro. La transición empieza 8,5 cm hacia adentro de la articulación y 17 cm por debajo. Antes solo las mangas seguían al brazo y al levantarlo se pellizcaba la unión con el torso. Codos y rodillas usan una transición asimétrica: angosta en el lado interior del pliegue (pliegue del codo, corva) y ancha y desplazada hacia afuera (codo, rótula), para que la piel no se aplaste contra sí misma y la rodilla conserve su volumen al sentarse. El casquete de la manga baja y se acerca al hombro, para que cuelgue de la costura en lugar de formar una hombrera. Con flexiones extremas del codo, como el teléfono en la oreja, la manga aún se aplana: el esqueleto de 53 huesos no tiene huesos de torsión.
+
 ## Manos con anatomía real
 
 ![Diez presets de mano, de la palma y del dorso](examples/Manos/Poses.jpg)
@@ -337,7 +341,18 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 | `watch` | Reloj | Antebrazo derecho |
 | `jewelry` | Aros y collar | Cabeza y torso superior |
 
-Los lentes no son parte de esa lista. `--glasses` añade una montura metálica rectangular como pieza de la cabeza (`12 Lentes`, pesada a `Head`). Los aros quedan a 1,2 cm delante de las córneas, el puente sobre la raíz nasal y las patillas siguen el cráneo hasta las orejas. Elegir el color con `--glasses-color 3d5878`. Se modelan en 3D en todos los niveles y no se reducen al simplificar, para que el tubo no se corte: cuestan unos 350 triángulos bajo 15.000 (sección triangular), 660 hasta 30.000 y 950 por encima. No tienen cristal. En el NPC se hornean con el cuerpo, sin oclusión propia.
+Los lentes, los audífonos, la mascarilla y la bufanda no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
+
+| Opción | Pieza | Color |
+|---|---|---|
+| `--glasses` | Montura metálica rectangular | `--glasses-color` |
+| `--headphones` | Audífonos de diadema. Las copas cubren las orejas medidas y la diadema pasa sobre el peinado | `--headphones-color` |
+| `--mask` | Mascarilla tensa sobre nariz, labios y mentón, con elásticos a las orejas. Se separa más si hay barba según `beard_volume` | `--mask-color` |
+| `--scarf` | Bufanda de dos vueltas sobre lo que lleve el cuello (cuello de camisa, capucha, cuello alto o abrigo) y una punta sobre el pecho | `--scarf-color` |
+
+Lentes, audífonos y mascarilla pertenecen a la cabeza y se pesan a `Head`. Con `--face-rig basic` la mascarilla no sigue la mandíbula al abrir la boca. La bufanda se deforma como el torso de las prendas y sigue la contextura.
+
+`--glasses` añade una montura metálica rectangular como pieza de la cabeza (`12 Lentes`, pesada a `Head`). Los aros quedan a 1,2 cm delante de las córneas, el puente sobre la raíz nasal y las patillas siguen el cráneo hasta las orejas. Elegir el color con `--glasses-color 3d5878`. Se modelan en 3D en todos los niveles y no se reducen al simplificar, para que el tubo no se corte: cuestan unos 350 triángulos bajo 15.000 (sección triangular), 660 hasta 30.000 y 950 por encima. No tienen cristal. En el NPC se hornean con el cuerpo, sin oclusión propia.
 
 ### Comparar la misma receta
 
