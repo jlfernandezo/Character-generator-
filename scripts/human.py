@@ -407,6 +407,29 @@ tan=mat('Chino','966042',.8,0,.33);tanseam=mat('Pespunte','b78358',.82);tan2=mat
 leather=mat('Cuero','5c3121',.48,0,.14);leather2=mat('Cuero vivo','81452b',.47,0,.16)
 strap=mat('Lona','302f30',.7,0,.28);webbing=mat('Cinta','444140',.69,0,.28)
 def close(p):return np.concatenate([p,p[:1]])
+if recipe.get('glasses'):
+ # Rectangular rims 1.2 cm in front of the corneas, a bridge on the nasal root and temples that
+ # follow the skull back to the ears. Same frame as the face, so the head shape carries it.
+ part('12 Lentes',[-1,3.7,167],rot(0,0,0))
+ rim=mat('Montura',recipe.get('glasses_color','2f3c4f'),.32,.55)
+ # Tube sides, points per rim and per temple: a triangular section is enough for a passenger.
+ sides,steps,reach=(3,16,10) if budget<15000 else (4,22,16) if budget<30000 else (7,44,34)
+ root=float(front(0.,.75))
+ lens=max(fc.eY(1,3.12,0.)+1.2,root+.3)
+ def wrap(x):return lens-.06*np.maximum(abs(x)-3.2,0)-.035*np.maximum(abs(x)-3.2,0)**2
+ for s in [-1,1]:
+  t=L(0,2*pi,steps+1)[:-1];c,n=cos(t),sin(t)
+  x=s*3.2+2.45*np.sign(c)*abs(c)**.45
+  z=.2+1.5*np.sign(n)*abs(n)**.45-.25*(np.sign(c)!=s)*(n<0)*abs(c)**.45
+  ring=xyz(x,wrap(x),z)
+  tube(rim,np.vstack((ring,ring[:2])),.085,n=sides)
+  hinge=[s*5.62,wrap(5.62)-.15,1.05]
+  side=skull(s*L(1.02,1.9,9),1.2)
+  side[:,0]+=s*.32
+  hook=side[-1]+[[0,-.6,-.7],[0,-.85,-1.7]]
+  line(rim,np.vstack(([hinge],side,hook)),.075,n=sides,h=reach)
+ x=L(-.82,.82,5 if budget<30000 else 9)
+ tube(rim,xyz(x,np.maximum(wrap(x)+.05,root+.25),1.05+.22*(1-(x/.82)**2)),.07,n=sides)
 def stitches(k,p,w=.023,step=.52):
  if budget<300000:return
  l=np.cumsum(np.r_[0,np.linalg.norm(np.diff(p,axis=0),axis=1)]);n=int(l[-1]/step)

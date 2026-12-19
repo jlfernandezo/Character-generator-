@@ -41,6 +41,8 @@ blender -b -P ../SMS2/tools/people/mocap.py -- ../SMS2/tools/people/cmu ../SMS2/
 
 El GLB sale sin animaciones. `tools/people/mocap.py` de SMS2 le agrega los 11 clips de captura de movimiento, incluidos caminar, sentarse, sentado con celular y teléfono en la oreja. En Godot 4.5.1 se probaron `reposo`, `celular`, `telefono` y `sentado2`. La palma izquierda apunta igual que en `persona_02`. La distancia de la mano a la cabeza difiere de 1 a 13 cm según la estatura y las proporciones. Requiere el esqueleto del cuerpo, sin `--face-rig basic`. Los límites articulares no se incluyen porque usan los nombres y ejes del generador.
 
+Para pasajeros a partir de una foto propia o autorizada, combinar `--auto-mask` del detector con `--fit-face` y `--skin-photo`, sin rig facial, según la [guía de fotos](references/foto.md).
+
 Pendiente del lado de SMS2:
 - `sentado-loop` lo crea `build_people.py`, no `mocap.py`. `passengers.gd` lo pide al terminar de sentarse. Usar `sentado2-loop` como respaldo o generarlo aparte.
 - `passenger_poses.gd` tiene en `APOYO` una altura de apoyo por modelo. Medir y agregar la de cada pasajero nuevo.
@@ -225,7 +227,7 @@ python scripts/create.py --out retrato --preset ana --finish natural --face-rig 
 Para transferir detalles de piel desde un retrato frontal autorizado, usar `--skin-photo referencia.json` con `--finish natural`. Para obtener el JSON automáticamente, ejecutar `scripts/detect_face.py` según la [guía de puntos y máscara](references/foto.md). Conservar fuera del repositorio la foto y sus datos.
 Con foto, `--photo-pbr` controla el aporte estimado al relieve y a la rugosidad. El valor predeterminado es 0.8. Usar 0 para comparar con el mismo pigmento y solo el relieve procedural.
 
-Para aproximar las proporciones faciales, usar `--fit-face referencia.json --face-rig basic --finish natural` con el JSON completo del detector. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
+Para aproximar las proporciones faciales, usar `--fit-face referencia.json --finish natural` con el JSON completo del detector. Funciona con o sin `--face-rig basic`: sin rig se mide con el modelo de párpados del rig y la receta queda sin él, como piden `--npc` y `--rig sms2`. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
 Con una o dos tomas adicionales de la misma persona, añadir `--fit-views` con los JSON oblicuos y sus giros conocidos. Consultar [calibración multivista](references/foto.md). No inventar perfiles a partir de una sola foto.
 
 El acabado natural comparte tres mapas entre el rostro y los labios. El mapa de color añade pigmentación irregular, pecas tenues, pliegues bajo los ojos y estrías en los labios. La semilla fija la distribución de las marcas. Cada nivel usa una copia de la misma imagen a 256, 512 o 1.024 px según los umbrales del pelo. En el motor hay que multiplicar la textura de color por `COLOR_0`, que contiene el tono de piel de la receta. El coste adicional es una textura por personaje, sin materiales nuevos.
@@ -334,6 +336,8 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 | `phone` | Teléfono | Mano izquierda |
 | `watch` | Reloj | Antebrazo derecho |
 | `jewelry` | Aros y collar | Cabeza y torso superior |
+
+Los lentes no son parte de esa lista. `--glasses` añade una montura metálica rectangular como pieza de la cabeza (`12 Lentes`, pesada a `Head`). Los aros quedan a 1,2 cm delante de las córneas, el puente sobre la raíz nasal y las patillas siguen el cráneo hasta las orejas. Elegir el color con `--glasses-color 3d5878`. Se modelan en 3D en todos los niveles y no se reducen al simplificar, para que el tubo no se corte: cuestan unos 350 triángulos bajo 15.000 (sección triangular), 660 hasta 30.000 y 950 por encima. No tienen cristal. En el NPC se hornean con el cuerpo, sin oclusión propia.
 
 ### Comparar la misma receta
 

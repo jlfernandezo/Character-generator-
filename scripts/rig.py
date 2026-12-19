@@ -36,7 +36,7 @@ def weights(section,points,bones):
             blend=ramp((z-99)/32)
             return {'Hips':1-blend,'Chest':blend}
         return {section.split('/')[2]:one}
-    if prefix in ['01','02','03']:
+    if prefix in ['01','02','03','12']:
         return {'Head':one}
     if prefix=='04':
         a=ramp((z-145)/6);b=ramp((z-152)/7)

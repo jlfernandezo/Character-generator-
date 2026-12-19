@@ -46,8 +46,52 @@ def reference(points, size, yaw=0.):
     pairs = {'eye_left':[33,133], 'eye_right':[362,263], 'nose_wings':[98,327],
              'lip_corners':[61,291], 'lip_gap':[13,14],
              'lid_left':[159,145], 'lid_right':[386,374]}
-    return dict(yaw=yaw, profile=profile.tolist(), eyes=eyes.tolist(), nose=nose.tolist(), mouth=mouth.tolist(),
-                features={k:p[v].tolist() for k,v in pairs.items()})
+    out = dict(yaw=yaw, profile=profile.tolist(), eyes=eyes.tolist(), nose=nose.tolist(), mouth=mouth.tolist(),
+               features={k:p[v].tolist() for k,v in pairs.items()})
+    if yaw == 0:
+        # Face outline: sides at the ears and the lowest point of the chin (with a beard, of the beard).
+        out['outline'] = dict(sides=p[[234,454]].tolist(), chin=p[152].tolist())
+    return out
+
+
+# MediaPipe Face Mesh contour of the face, in order around it.
+FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,
+             172,58,132,93,234,127,162,21,54,103,67,109]
+# Points that are bare skin in almost every face: nose bridge and tip, forehead, cheeks.
+SKIN_SAMPLES = [195,5,4,151,50,280]
+
+
+def skin_mask(im, points):
+    """Grey mask of usable skin: face contour, colour close to the bare skin samples, eyes and mouth out.
+
+    Beards, hair, glasses frames and lens glare fail the colour test on their own."""
+    from PIL import ImageDraw, ImageFilter
+    p = np.asarray(points, float)
+    rgb = np.asarray(im.convert('RGB'), np.float32)
+    h, w = rgb.shape[:2]
+    eyes = p[[468,473]]
+    iod = float(np.linalg.norm(eyes[1]-eyes[0]))
+    if iod < 10:
+        raise ValueError('Rostro demasiado pequeño para una máscara')
+    shape = Image.new('L', (w, h), 0)
+    draw = ImageDraw.Draw(shape)
+    draw.polygon([tuple(p[i]) for i in FACE_OVAL], fill=255)
+    # Eyes with room for glasses lenses: skin seen through glass is tinted and reflects.
+    for (cx, cy), rx, ry in [(eyes[0], .55, .38), (eyes[1], .55, .38), (p[[13,14]].mean(0), .5, .24)]:
+        draw.ellipse([cx-rx*iod, cy-ry*iod, cx+rx*iod, cy+ry*iod], fill=0)
+    r = max(2, int(.05*iod))
+    samples = np.concatenate([rgb[max(0,int(y)-r):int(y)+r, max(0,int(x)-r):int(x)+r].reshape(-1,3) for x, y in p[SKIN_SAMPLES]])
+    ref = np.median(samples, 0)
+    lum = rgb.sum(-1)+1
+    chroma = rgb/lum[..., None]
+    near = (np.abs(chroma-ref/(ref.sum()+1)).max(-1) < .035) & (lum/(ref.sum()+1) > .55) & (lum/(ref.sum()+1) < 1.5)
+    keep = (np.asarray(shape) > 0) & near
+    out = Image.fromarray((keep*255).astype(np.uint8))
+    size = 2*max(1, int(.012*iod))+1
+    out = out.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size))
+    out = out.filter(ImageFilter.GaussianBlur(max(1., .015*iod)))
+    colour = np.median(rgb[np.asarray(out) > 200], 0) if (np.asarray(out) > 200).sum() > 50 else ref
+    return out, '%02x%02x%02x' % tuple(int(round(c)) for c in np.clip(colour, 0, 255))
 
 
 def main():
@@ -55,13 +99,25 @@ def main():
     parser.add_argument('image', type=Path)
     parser.add_argument('--yaw',type=float,default=0.,
                         help='Giro en grados, positivo si la nariz apunta a la derecha de la imagen')
-    parser.add_argument('--mask',type=Path)
+    parser.add_argument('--mask',type=Path,help='Máscara propia en escala de grises, del tamaño de la foto')
+    parser.add_argument('--auto-mask',type=Path,help='Crear aquí una máscara de la piel útil (sin barba, pelo, lentes, ojos ni boca)')
     parser.add_argument('--out',required=True,type=Path)
     args = parser.parse_args()
     try:
         with Image.open(args.image) as src:
             im = ImageOps.exif_transpose(src)
-        cfg = reference(detect(im), im.size, args.yaw)
+        if args.mask and args.auto_mask:
+            raise ValueError('Usa --mask o --auto-mask, no ambas')
+        points = detect(im)
+        cfg = reference(points, im.size, args.yaw)
+        if args.auto_mask:
+            if args.auto_mask.exists():
+                raise ValueError('La máscara ya existe: '+str(args.auto_mask))
+            mask, tone = skin_mask(im, points)
+            mask.save(args.auto_mask)
+            args.mask = args.auto_mask
+            # Median of the masked photo: lit, so usually a little lighter than the albedo.
+            cfg['skin_photo_rgb'] = tone
         cfg['image'] = os.path.relpath(args.image.resolve(), args.out.parent.resolve())
         if args.mask:
             with Image.open(args.mask) as mask:
