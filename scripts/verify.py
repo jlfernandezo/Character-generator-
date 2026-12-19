@@ -154,8 +154,9 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
    image=raw[start:start+view['byteLength']]
    check(image[:8]==b'\x89PNG\r\n\x1a\n','atlas no integrado')
    width,height=struct.unpack_from('>II',image,16)
-   groups=sum(dict(cap=1,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3)[item] for item in items)
-   expected=(512 if level=='medium' else 256)*(4 if groups>3 else 2)
+   groups=sum(dict(cap=1,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3,camera=3)[item] for item in items)
+   slots=groups+('cap' in items)                       # la gorra ocupa dos casilleros (frente y espalda)
+   expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if groups>3 else 2)
    check(width==height==expected,'resolución de atlas incorrecta')
   for name,info in accessories.items():
    check(info['triangles']>20 if level=='high' else info['triangles']<=80,'geometría de accesorio '+name)

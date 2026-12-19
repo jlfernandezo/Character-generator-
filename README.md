@@ -368,6 +368,18 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 | `phone` | Teléfono | Mano izquierda |
 | `watch` | Reloj | Antebrazo derecho |
 | `jewelry` | Aros y collar | Cabeza y torso superior |
+| `camera` | Cámara réflex (DSLR) colgada al cuello | Torso superior |
+
+`--camera` cuelga una cámara réflex de gama media, sin marca, de una correa de 3,5 cm sobre la ropa:
+
+- **Cuerpo.** Mide unos 14 × 10,5 × 7,7 cm. La empuñadura de goma queda a la derecha de quien la lleva. Tiene la joroba del pentaprisma con zapata, el dial de modos estriado, el disparador, y atrás la pantalla y el visor.
+- **Objetivo.** Un 18–55 mm de unos 6,8 cm de diámetro, con anillos de zoom y de enfoque estriados y el cristal frontal algo abombado.
+- **Cómo cuelga.** El peso del objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen, a unos 117 cm. Mide la ropa de cada personaje, también el chaleco.
+- **Correa.** Sube por el pecho junto al cuello y se cruza por detrás, sin pasar por los hombros.
+
+En los niveles medio y bajo la cámara y los dos tramos de la correa son recortes del atlas, como los demás accesorios. Con los ocho accesorios a la vez, el atlas pasa a 5 × 5 casilleros.
+
+![Cámara réflex: tres cuartos, perfil, espalda y nivel de 20.000 triángulos](examples/Camara/Camara.jpg)
 
 Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
 

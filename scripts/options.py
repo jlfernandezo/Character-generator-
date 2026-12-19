@@ -1,5 +1,5 @@
 """Stable recipe options shared by the CLI, the exporter and validation."""
-ITEMS=('cap','backpack','purse','bag','phone','watch','jewelry')
+ITEMS=('cap','backpack','purse','bag','phone','watch','jewelry','camera')
 LEVELS=('auto','high','medium','low')
 def level(recipe,limit):
     value=recipe['detail']
