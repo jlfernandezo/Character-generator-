@@ -70,7 +70,12 @@ def reduce_mesh(ob,ratio):
  if 'protect' in ob.vertex_groups:mod.vertex_group='protect';mod.invert_vertex_group=True
  bpy.ops.object.modifier_apply(modifier=mod.name)
  ob.select_set(False)
+# --npc: the bake paints these from the dense source (lashes as a lid line, nails on the
+# fingers), so the level spends their triangles on the face and the silhouette instead.
+npc=os.getenv('NPC')=='1'
+NPC_DROP=('Reflejo','Menisco','Uñas','Borde ungueal')+(('Pestañas',) if cap<12000 else ())
 for s,k,v,f in objs:
+ if npc and s[:2] in ('01','10') and k in NPC_DROP:continue
  if not s.startswith('ACC/') and cap<24000 and s!='06 Bomber' and (k in ('Hilo','Costura de sarga','Pespunte','Pliegues','Miel','Vista','Interior del puño','Sombra','Cuero vivo') or (s[:2]=='08' and k in ('Ribete','Acero'))):continue
  if cap<50000 and k in ('Borde ungueal','Nudillos','Hilo','Interior del puño'):continue
  if not s.startswith('ACC/') and cap<22000 and (s[:2]=='11' and k not in ('Cuero','Acero','Esfera') or k in ('Pespunte','Cuero vivo','Costura de sarga','Pliegues')):continue
@@ -130,6 +135,7 @@ if cap<32000:
   if s.startswith('06') and k=='Sarga verde petróleo':priorities[i]=2.1
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
+  if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
 # Reserve the exact panel cost before allocating the remaining triangles.
 fixed=np.array([k in cards or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
                 for _,s,k in parts])
