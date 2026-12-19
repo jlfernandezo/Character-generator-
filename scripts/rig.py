@@ -92,11 +92,25 @@ def weights(section,points,bones):
         a=ramp((95-z)/15)
         # The knee folds toward the back of the leg.
         b=np.minimum(a,hinge(points,bones,side+'LowerLeg',[0,-1,0],6,13,1.5))
-        return {'Hips':1-a,side+'UpperLeg':a-b,side+'LowerLeg':b}
-    if prefix=='08':
+        # The bottom of the leg keeps a share of the foot, more at the back: when the foot points
+        # (up to 60 degrees in the capture clips) the hem tilts with the shoe and covers the heel.
+        ankle=bones[side+'Foot'][0]
+        back=ramp((ankle[1]-y)/4)
+        hem=np.minimum(b,(.4+.4*back)*ramp((ankle[2]+8-z)/8))
+        return {'Hips':1-a,side+'UpperLeg':a-b,side+'LowerLeg':b-hem,side+'Foot':hem}
+    if section=='08 Calcetines':
+        # Foot below the ankle, lower leg above: the sock bends with the ankle.
         for name,mask in [('Left',x>0),('Right',x<=0)]:
+            foot=ramp((bones[name+'Foot'][0][2]+3-z)/6)
+            w[name+'Foot']=mask*foot;w[name+'LowerLeg']=mask*(1-foot)
+        return w
+    if prefix=='08':
+        # The collar of the shoe is soft: its top follows the leg in part.
+        for name,mask in [('Left',x>0),('Right',x<=0)]:
+            collar=.45*ramp((z-7)/5.5)
             toe=ramp((y-bones[name+'Toes'][0][1]+2)/4)
-            w[name+'Toes']=mask*toe;w[name+'Foot']=mask*(1-toe)
+            w[name+'Toes']=mask*toe*(1-collar);w[name+'Foot']=mask*(1-toe)*(1-collar)
+            w[name+'LowerLeg']=mask*collar
         return w
     upper,lower,hand=[side+j for j in ('UpperArm','LowerArm','Hand')]
     if prefix=='11' or 'Puño' in section:return {lower:one}

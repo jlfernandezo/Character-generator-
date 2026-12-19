@@ -702,6 +702,12 @@ for s in [-1,1]:
    line(tee if classic else canvas,[[x,y,z-.35],[x*.53,y-.13,z+.06],[-.39*x,y-1,z+.51],[-2.63*a-s*.04*y,y-1.29,z+.49]],.17,n=8,h=10)
  for a in [-1,1]:
   line(tee if classic else canvas,[[0,7.82,10.04],[2.8*a,7.88,10.54],[3.61*a,9.21,9.64],[1.42*a,8.67,9.98],[0,7.82,10.04],[1.81*a,9.4,10.36],[3.81*a,10.6,8.12]],.155,n=8,h=32)
+ if bottom not in clothes.SKIRTS and bottom!='shorts':
+  # A sock inside the shoe up under the hem. Hidden at rest; when the foot points or flexes
+  # and the hem lifts off the shoe, it shows a sock instead of the empty inside of the leg.
+  part('08 Calcetines',foot,rot(0,0,angle)@np.diag([.925*shoe_scale,(.92 if feminine else .945)*shoe_scale,1.]))
+  sock=mat('Calcetín','2e2f33',.85,0,.2)
+  loft(sock,[(3.5,0,-1.3,3.3,4.6),(8,0,-1.1,3.5,4.4),(12.5,0,-.8,3.7,4.2),(18,0,-.4,3.95,4.15),(24,0,0,4.2,4.3)],24 if budget<30000 else 40,12)
 def sleeve(s):
  c=1 if s==1 else 0
  P=[[111.1, -25.17,-.97,.3,.4],[112,-25.22,-1,5.2,5.3],[114,-25.18,-.96,6.23,6.55],[117,-25,-.85,6.45,6.93],[122,-24.1,-.6,6.96,7.19],[129,-23.49,-.36,7.04,7.35],[137,-21.93,-.4,7.08,7.62],[140,-21.09,-.45,7.24,7.8],[143,-20.04,-.48,6.41,7.21],[146,-18.74,-.7,4.68,5.42],[147.44,-17.58,-.7,.11,.1]]

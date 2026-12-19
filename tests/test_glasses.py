@@ -131,3 +131,30 @@ class LimbJoins(unittest.TestCase):
         self.assertGreater(w['LeftLowerLeg'][0], w['LeftLowerLeg'][1])
         for values in (w,):
             np.testing.assert_allclose(sum(values.values()), 1, atol=1e-6)
+
+
+class Ankles(unittest.TestCase):
+    """Sock under long trousers, shoe collar and hem shared with the leg and the foot."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_joints import character
+        cls.bones, _, _ = character()
+
+    def test_sock_only_with_long_trousers(self):
+        self.assertIn(('08 Calcetines', 'Calcetín'), surfaces(bottom='jeans'))
+        self.assertNotIn(('08 Calcetines', 'Calcetín'), surfaces(bottom='shorts'))
+
+    def test_weights(self):
+        ankle = self.bones['LeftFoot'][0]
+        pts = np.array([ankle+[0, 0, -6], ankle+[0, 0, 8]])
+        w = rig.weights('08 Calcetines', pts, self.bones)
+        np.testing.assert_allclose(sum(w.values()), 1, atol=1e-6)
+        self.assertGreater(w['LeftFoot'][0], .9)
+        self.assertGreater(w['LeftLowerLeg'][1], .9)
+        hem = np.array([ankle+[0, -5, 1], ankle+[0, 5, 1], ankle+[0, 0, 20]])
+        w = rig.weights('07 Pierna L', hem, self.bones)
+        np.testing.assert_allclose(sum(w.values()), 1, atol=1e-6)
+        self.assertGreater(w['LeftFoot'][0], w['LeftFoot'][1])   # more at the back of the hem
+        self.assertEqual(w['LeftFoot'][2], 0)
