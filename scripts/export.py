@@ -124,7 +124,7 @@ if 'nedo' in recipe:
  drape_report=drape.run(parts,scale[2],recipe['nedo'],args[5])
 # Allocate more faces to facial landmarks and articulated regions than to small trim.
 counts=np.array([tri(ob) for ob,s,k in parts])
-priorities=np.array([{'01':1.7,'02':.7,'03':.73,'04':.5,'05':.75,'06':1.04,'07':1.15,'08':.62,'09':1.1,'10':.44 if k=='Piel' else .36,'11':.38,'AC':1.12}[s[:2]] for ob,s,k in parts])
+priorities=np.array([{'01':1.7,'02':.7,'03':.73,'04':.5,'05':.75,'06':1.04,'07':1.15,'08':.62,'09':1.1,'10':.44 if k=='Piel' else .36,'11':.38,'12':.5,'AC':1.12}[s[:2]] for ob,s,k in parts])
 for i,(_,_,k) in enumerate(parts):
  if k=='Imported':priorities[i]=2.1
 if cap<32000:
@@ -137,7 +137,8 @@ if cap<32000:
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
 # Reserve the exact panel cost before allocating the remaining triangles.
-fixed=np.array([k in cards or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
+# Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
+fixed=np.array([k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
                 for _,s,k in parts])
 for i,(ob,s,k) in enumerate(parts):
  if face and s=='01 Rostro' and k=='Piel' and face.get('lid_edges'):

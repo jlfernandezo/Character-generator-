@@ -131,7 +131,7 @@ def surfaces(config,limit):
   if s.startswith('03') and recipe['cut']=='bald':continue
   if s.startswith('11') and not recipe['watch']:continue
   v=np.concatenate(vs)
-  if s[:2] in ('01','02','03'):
+  if s[:2] in ('01','02','03','12'):
    src=v;v=head_pre(s,v,recipe)
   if s.startswith('ACC/jewelry/Head/ear'):
    v+=ear_offset(int(s.split('ear')[-1]),recipe)

@@ -24,7 +24,7 @@ def morph(section, points, recipe):
         original=dict(recipe,hand_size=1./hand_baseline(recipe))
         anchor+=fit_arm(PALM,recipe)-fit_arm(PALM,original)
         return points+anchor
-    if group in ('01','02','03') or '/Head/' in section:
+    if group in ('01','02','03','12') or '/Head/' in section:
         if female:
             q=face(points,gauss)
         q=sculpt(q,recipe)

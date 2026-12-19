@@ -26,8 +26,7 @@ beard=mat('Barba','36231f',.67,0,.25);stubble=mat('Sombra de barba','734533',.67
 steel=mat('Acero','a5a4a0',.29,.82);brass=mat('Latón','c99053',.32,.73)
 
 part('01 Rostro',[-1,3.7,167],rot(0,0,0))
-prof=PC([-11.8,-11.55,-10.9,-9.5,-8.3,-6.4,-4,-2,0,1.6,3.6,5.8,7.5,9.1,10.35,11.2,11.65],
-[[.15,6.6,.2],[2,5.8,2.1],[3.7,4.3,4],[5.5,2.2,6.1],[6.2,1,7.2],[6.55,0,8.4],[6.93,-.52,8.85],[7.31,-.75,9.07],[7.25,-.88,8.98],[7.24,-.84,9.33],[7.49,-.9,9.36],[7.25,-1,9.06],[6.81,-1,8.42],[5.85,-.97,7.17],[4.46,-.85,5.45],[2.72,-.8,3.43],[.07,-.65,.12]])
+prof=PC(fc.PROFILE_Z,fc.PROFILE_WCD)
 def detail(x,z):
  u=abs(x)
  y=.56*g((u-4.4)/2.1)*g((z+1.97)/1.71)-.84*g((u-3.09)/1.9)*g(z/1.15)+.65*g((u-2.85)/2.36)*g((z-1.39+.055*u)/.75)
@@ -243,6 +242,14 @@ if natural and recipe['beard']:
  p=jaw(t,v)
  # Break the straight upper edge and lift the short bristles off the cheek.
  p+=xyz(.045*sin(t),.085*cos(t),(.31+.085*sin(30*t))*v**5)
+ volume=recipe.get('beard_volume',0.)
+ if volume:
+  # A full beard stands off the jaw: thin at the cheek line, thickest along the jaw and under
+  # the chin, where it also hangs lower. An inner layer keeps the skin from showing through.
+  groom.card(whiskers,p,'beard')
+  w=1-v
+  out=volume*(.12+.95*w)
+  p=p+xyz(sin(t)*out,cos(t)*out*.75,-volume*1.15*w**2*smooth((1.25-abs(t))*2.2))
  groom.card(whiskers,p,'beard')
  for side in (-1,1):
   t=L(0,1,20 if fine else 13 if medium_hair else 8)[None,:]
@@ -407,6 +414,29 @@ tan=mat('Chino','966042',.8,0,.33);tanseam=mat('Pespunte','b78358',.82);tan2=mat
 leather=mat('Cuero','5c3121',.48,0,.14);leather2=mat('Cuero vivo','81452b',.47,0,.16)
 strap=mat('Lona','302f30',.7,0,.28);webbing=mat('Cinta','444140',.69,0,.28)
 def close(p):return np.concatenate([p,p[:1]])
+if recipe.get('glasses'):
+ # Rectangular rims 1.2 cm in front of the corneas, a bridge on the nasal root and temples that
+ # follow the skull back to the ears. Same frame as the face, so the head shape carries it.
+ part('12 Lentes',[-1,3.7,167],rot(0,0,0))
+ rim=mat('Montura',recipe.get('glasses_color','2f3c4f'),.32,.55)
+ # Tube sides, points per rim and per temple: a triangular section is enough for a passenger.
+ sides,steps,reach=(3,16,10) if budget<15000 else (4,22,16) if budget<30000 else (7,44,34)
+ root=float(front(0.,.75))
+ lens=max(fc.eY(1,3.12,0.)+1.2,root+.3)
+ def wrap(x):return lens-.06*np.maximum(abs(x)-3.2,0)-.035*np.maximum(abs(x)-3.2,0)**2
+ for s in [-1,1]:
+  t=L(0,2*pi,steps+1)[:-1];c,n=cos(t),sin(t)
+  x=s*3.2+2.45*np.sign(c)*abs(c)**.45
+  z=.2+1.5*np.sign(n)*abs(n)**.45-.25*(np.sign(c)!=s)*(n<0)*abs(c)**.45
+  ring=xyz(x,wrap(x),z)
+  tube(rim,np.vstack((ring,ring[:2])),.085,n=sides)
+  hinge=[s*5.62,wrap(5.62)-.15,1.05]
+  side=skull(s*L(1.02,1.9,9),1.2)
+  side[:,0]+=s*.32
+  hook=side[-1]+[[0,-.6,-.7],[0,-.85,-1.7]]
+  line(rim,np.vstack(([hinge],side,hook)),.075,n=sides,h=reach)
+ x=L(-.82,.82,5 if budget<30000 else 9)
+ tube(rim,xyz(x,np.maximum(wrap(x)+.05,root+.25),1.05+.22*(1-(x/.82)**2)),.07,n=sides)
 def stitches(k,p,w=.023,step=.52):
  if budget<300000:return
  l=np.cumsum(np.r_[0,np.linalg.norm(np.diff(p,axis=0),axis=1)]);n=int(l[-1]/step)

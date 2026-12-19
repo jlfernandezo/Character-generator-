@@ -1,6 +1,6 @@
 ---
 name: crear-personajes-3d
-description: Crear hombres y mujeres 3D animables de una misma familia visual con 115 controles de anatomía, movilidad y retrato, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
+description: Crear hombres y mujeres 3D animables de una misma familia visual con 116 controles de anatomía, movilidad y retrato, doce plantillas, seis formas de rostro, vestuario combinable con camisas, poleras, faldas, abrigos y pantalones, gorras, mochilas, carteras, bolsas, smartphones con animación de lectura y uso, relojes y joyería, simulación opcional de caída de tela con NeDO, importación de ropa y contenido personalizado de Los Sims 4 (.package, .simgeom), OBJ, FBX, GLB y Blender, NPC para simuladores, variantes del personaje Mateo, personajes con rig y pesos, niveles de detalle o presupuestos de triángulos. Usar para generar y verificar archivos Blender y GLB compatibles con Godot, conservar identidad visual y variar parámetros sin rediseñar el cuerpo.
 ---
 
 # Crear personajes 3D animables
@@ -18,7 +18,7 @@ Con referencia frontal, comparar proporciones usando la distancia entre iris. Aj
 Para transferir detalles de piel desde un retrato frontal autorizado, usar `--skin-photo referencia.json` con `--finish natural`. Para obtener el JSON automáticamente, ejecutar `scripts/detect_face.py` según la [guía de puntos y máscara](references/foto.md). Conservar fuera del repositorio la foto y sus datos.
 Con foto, `--photo-pbr` controla el aporte estimado al relieve y a la rugosidad. El valor predeterminado es 0.8. Usar 0 para comparar con el mismo pigmento y solo el relieve procedural.
 
-Para aproximar las proporciones faciales, usar `--fit-face referencia.json --face-rig basic --finish natural` con el JSON completo del detector. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
+Para aproximar las proporciones faciales, usar `--fit-face referencia.json --finish natural` con el JSON completo del detector. Funciona con o sin `--face-rig basic`: sin rig se mide con el modelo de párpados del rig y la receta queda sin él, como piden `--npc` y `--rig sms2`. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
 Con una o dos tomas adicionales de la misma persona, añadir `--fit-views` con los JSON oblicuos y sus giros conocidos. Consultar [calibración multivista](references/foto.md). No inventar perfiles a partir de una sola foto.
 
 Para retratos elegir `--finish natural --face-rig basic --portrait --samples 32` y, salvo otro presupuesto, `--triangles 150000`. Se generan hebras y cejas con transparencias, pestañas, ojos húmedos y mapas de piel. Revisar el nacimiento del pelo, la barba, los párpados y la unión del cuello en las dos vistas. Usar `--finish classic` si se pide el aspecto anterior o se deben evitar los mapas adicionales. Indicar el acabado al reutilizar una receta antigua. Para juegos, volver a importar el GLB y comprobar que la textura de pigmento se multiplica por el tono de piel de `COLOR_0`. Conservar mapas de normales, rugosidad y transparencias. Usar la misma semilla para mantener las pecas entre niveles de detalle. Con `--face-rig basic` verificar la mirada relajada y el cierre del parpadeo. La iluminación y la cámara de retrato de 78 mm son del estudio de Blender.
@@ -85,7 +85,7 @@ Elegir un conjunto con `--outfit` o combinar prendas. Funciona en todas las plan
 
 ## Ajustar anatomía sin escribir código
 
-Usar el [catálogo de 115 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle, 8 de manos y 7 de retrato. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. La estatura se expresa en centímetros. Para retratos usar los valores iniciales del catálogo. Revisar los valores de la plantilla antes de cambiar un control.
+Usar el [catálogo de 116 controles](references/parametros.md) o ejecutar `python3 -B "$SKILL/scripts/create.py" --list-controls`. Hay 24 de cuerpo, 36 de rostro, 40 de detalle, 8 de manos y 8 de retrato. Empezar por una plantilla o una receta anterior. Aplicar solo los cambios pedidos, con un directorio de salida distinto. Las claves JSON como `head_scale` se escriben `--head-scale` en el comando. La estatura se expresa en centímetros. Para retratos usar los valores iniciales del catálogo. Revisar los valores de la plantilla antes de cambiar un control.
 
 | Objetivo | Argumentos sugeridos |
 |---|---|
@@ -162,6 +162,7 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | Teléfono con agarre en la mano izquierda | `--phone` | `--no-phone` |
 | Reloj en la muñeca derecha | `--watch` | `--no-watch` |
 | Aros y collar | `--jewelry` | `--no-jewelry` |
+| Lentes de montura metálica, pieza de la cabeza | `--glasses` (color con `--glasses-color`) | `--no-glasses` |
 
 Para elegir un smartphone de una, dos o tres cámaras usa `--smartphone compact`, `standard` o `pro`. El modelo activa el teléfono. Cambia solo la funda con `--case-color 537a83`. La pantalla y las cámaras tienen texturas distintas en detalle bajo y medio.
 

@@ -56,6 +56,8 @@ python3.12 -m venv .venv-foto
 
 Omite `--mask piel.png` si no necesitas excluir elementos. El modelo de MediaPipe Face Mesh incluido en esa versión procesa la foto localmente y requiere un solo rostro. El JSON conserva rutas relativas, centros del iris, base nasal, punto medio entre labios y pares de puntos para medir proporciones. El detector no sobrescribe un archivo existente.
 
+Para no dibujar la máscara a mano, usa `--auto-mask piel.png` en lugar de `--mask`. Se conserva la piel dentro del contorno de la cara cuyo color se parece al de la nariz, la frente y las mejillas. Quedan fuera la barba, el pelo, la montura de los lentes, el fondo, la boca y una zona amplia alrededor de cada ojo, porque la piel vista a través del cristal cambia de tono. El JSON guarda además `skin_photo_rgb`, la mediana de la piel enmascarada. Sirve de punto de partida para `--skin`: la foto está iluminada y el albedo suele ser algo más oscuro. Revisa la máscara superpuesta a la foto antes de usarla.
+
 Revisa los puntos antes de usar la referencia con `--skin-photo`. La mirada lateral, la barba, los reflejos en anteojos y los gestos pueden desplazar las marcas. Corrige el JSON a mano cuando sea necesario. Guarda el JSON y las fotos fuera del repositorio.
 
 ## Ajustar la geometría a la referencia
@@ -69,6 +71,14 @@ python -B scripts/create.py --preset mateo --finish natural --face-rig basic --f
 Añade `--skin-photo referencia.json` para transferir también los detalles de piel. El ajuste geométrico por sí solo no abre la foto. Es posible partir de una receta existente con `--base` en lugar de un preset. La receta de salida contiene los valores ajustados y se reutiliza sin volver a aplicar el ajuste.
 
 El generador normaliza seis medidas por la separación de los iris y busca una aproximación en proyección frontal ortográfica. Prueba puntos de la cabeza con las mismas deformaciones que usa la malla. Ajusta tamaño ocular, descenso de párpados, ancho y altura nasal, ancho y altura de la boca y longitud del tercio medio. El cambio máximo por ejecución es de 0.055 por control, excepto los párpados, que pueden variar 0.10. Los límites del catálogo siguen vigentes. Si fijas un control en la línea de comandos, por ejemplo `--eye-size 1.0`, queda bloqueado.
+
+Con un JSON del detector actual el ajuste también mide el contorno de la cara. Usa el largo de la línea de los ojos al mentón y el ancho a la altura de los ojos, ambos en separaciones de iris. Usa además el ancho a la altura de la base nasal, de la boca y de la mandíbula, como fracciones del ancho a la altura de los ojos. Para cada forma de cara (`--face-shape`) busca la mejor combinación de `face`, `face_height`, `lower_cheek`, `cheeks` y `jaw`, con un cambio de hasta 0.10 por control y ejecución, y conserva la forma que mejor reproduce el contorno. Las proporciones de ancho tomadas sobre la misma silueta casi no cambian con la distancia de una selfie. El ancho a la altura de los ojos pesa poco, porque en una selfie los costados de la cara salen más angostos.
+
+Face Mesh dibuja el contorno de la mandíbula y del mentón por debajo de la barba. El ajuste lo compara con la piel del modelo. Para la barba, el detector mide cuánto baja el vello oscuro bajo el mentón (`outline.beard_below`) y `--fit-face` lo convierte en `beard_volume`. Si el vello se funde con un cuello o una prenda oscura, no se estima: ajusta `--beard-volume` a mano. Con una sonrisa o la boca abierta solo se usan el largo y el ancho a la altura de la nariz. Si la receta lleva `--glasses`, no se ajustan el tamaño de los ojos ni los párpados: los lentes graduados agrandan o achican los ojos en la foto.
+
+`face_fit.outline` del informe compara la foto con el modelo. Indica `--face-shape` o cualquiera de esos controles para conservarlos. Los JSON anteriores no tienen contorno y se ajustan como antes. Para revisar el parecido, compara una vista frontal ortográfica alineada por los ojos. El retrato de tres cuartos del estudio adelgaza la cara frente a una foto frontal.
+
+`--fit-face` funciona con o sin `--face-rig basic`. Sin rig, se mide con el modelo de párpados del rig y la receta queda sin él. Así se puede combinar con `--npc --rig sms2`.
 
 El campo `face_fit.changed` del informe enumera los controles modificados. Si la boca está abierta o es muy ancha, `expression_guard` limita el ajuste al tamaño ocular y a la nariz. Es una heurística y puede activarse también en una boca naturalmente ancha. Conserva la forma de la mandíbula y el mentón. Revisa el resultado con expresiones y en tres cuartos. Una sola foto no determina la profundidad de la cara, y la perspectiva de una selfie puede sesgar las medidas.
 

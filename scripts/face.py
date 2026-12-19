@@ -35,6 +35,14 @@ def smooth(x):
     return x*x*(3-2*x)
 
 
+# Head profile of human.py: per height z, half width, centre depth and front depth (cm, source frame).
+# The frontal fit reads the side silhouette from it.
+PROFILE_Z = [-11.8,-11.55,-10.9,-9.5,-8.3,-6.4,-4,-2,0,1.6,3.6,5.8,7.5,9.1,10.35,11.2,11.65]
+PROFILE_WCD = [[.15,6.6,.2],[2,5.8,2.1],[3.7,4.3,4],[5.5,2.2,6.1],[6.2,1,7.2],[6.55,0,8.4],[6.93,-.52,8.85],[7.31,-.75,9.07],
+               [7.25,-.88,8.98],[7.24,-.84,9.33],[7.49,-.9,9.36],[7.25,-1,9.06],[6.81,-1,8.42],[5.85,-.97,7.17],[4.46,-.85,5.45],
+               [2.72,-.8,3.43],[.07,-.65,.12]]
+
+
 # Contours shared by human.py and the fields (same arithmetic, so the rest pose does not change).
 def eye(s, t, f=1):
     dx = 1.49*cos(t)*f

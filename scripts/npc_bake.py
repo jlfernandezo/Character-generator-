@@ -256,10 +256,10 @@ bake.cage_extrusion = .02
 sc.cycles.samples = 1
 
 
-def run(kind, projected=False):
+def run(kind, projected=False, skip=()):
     bake.use_clear = False
     if not projected:
-        select(pieces, face)
+        select([o for o in pieces if o not in skip], face)
         bake.use_selected_to_active = False
         bpy.ops.object.bake(type=kind, use_clear=False)
         return
@@ -280,7 +280,7 @@ run('ROUGHNESS')
 # grime in the creases, worn ridges, a slow mottle and a fine fibre grain on cloth.
 SKIN = ('Piel', 'Rostro', 'Labio', 'Bermellón', 'Pómulo', 'Uñas', 'Comisuras')
 HAIR = ('Cabello', 'Mechones', 'Castaño', 'Barba', 'Bigote', 'Vello', 'Puntas')
-SHINY = ('Esclerótica', 'Avellana', 'Limbo', 'Miel', 'Pupila', 'Menisco', 'Reflejo', 'Móvil', 'Acero', 'Esfera', 'Vidrio', 'Corozo')
+SHINY = ('Esclerótica', 'Avellana', 'Limbo', 'Miel', 'Pupila', 'Menisco', 'Reflejo', 'Móvil', 'Acero', 'Esfera', 'Vidrio', 'Corozo', 'Montura')
 
 
 def emission(mat):
@@ -391,11 +391,15 @@ for o in sc.objects:
         o.hide_render = True
 for o in cards:
     o.hide_render = False
+# Thin glasses frames would print their outline on the cheeks: the engine shades them live.
+frames = [o for o in pieces if key(o)[1] == 'Montura']
+for o in frames:
+    o.hide_render = True
 sc.world.light_settings.distance = .11*height/1.75
 sc.cycles.samples = 48
 occlusion = image('NPC oclusión', (1, 1, 1, 1), True)
 target(occlusion)
-run('AO')
+run('AO', skip=frames)
 sc.cycles.samples = 1
 
 
@@ -403,14 +407,20 @@ MISSED = dict(color=round(fill(colour, MISS, pixels(own)), 4), normal=round(fill
 # Thin hair locks sit a few millimetres over the scalp and eyes over the lids: full
 # occlusion would paint them black. Weight it per material.
 def mask(rule):
-    """Per-texel weight from the material of each low piece, rasterised in UV space."""
+    """Per-texel weight of each low piece, rasterised in UV space.
+
+    rule(piece) returns one weight for the piece or an array with one per face."""
     out = np.ones((SIZE, SIZE), np.float32)
     for ob in pieces:
-        w = rule(key(ob)[1])
-        if w == 1:
+        w = rule(ob)
+        if np.ndim(w) == 0 and w == 1:
             continue
+        faces = np.broadcast_to(np.asarray(w, np.float32), (len(ob.data.polygons),))
         layer = ob.data.uv_layers['NPC'].data
         for p in ob.data.polygons:
+            w = float(faces[p.index])
+            if w >= 1:
+                continue
             pts = np.array([layer[i].uv for i in p.loop_indices])*SIZE-.5
             for i in range(1, len(pts)-1):
                 tri = pts[[0, i, i+1]]
@@ -439,10 +449,43 @@ def hairy(name):
     return any(k in name for k in HAIR)
 
 
-weight = mask(lambda n: 0 if shiny(n) else (.3 if hairy(n) else 1))
+def centres(ob):
+    co = np.empty(len(ob.data.vertices)*3, np.float32)
+    ob.data.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    m = np.array(ob.matrix_world)
+    co = co@m[:3, :3].T+m[:3, 3]
+    return np.array([co[list(p.vertices)].mean(0) for p in ob.data.polygons])
+
+
+# Around the eyes the decimated lids lie over the hole the dense source leaves for the
+# eyeball: rays miss or land on the inner lid and draw a pale ring. There the low mesh's
+# own material, the same pigment maps without the projection, reads better.
+irises = [o for o in pieces if key(o)[1] == 'Avellana']
+eyes = []
+if irises:
+    pts = np.concatenate([centres(o) for o in irises])
+    eyes = [pts[pts[:, 0] < 0].mean(0), pts[pts[:, 0] >= 0].mean(0)] if (pts[:, 0] < 0).any() and (pts[:, 0] >= 0).any() else []
+
+
+def around_eyes(ob):
+    if not eyes or key(ob) != ('01 Rostro', 'Piel'):
+        return 1
+    span = float(np.linalg.norm(eyes[0]-eyes[1]))
+    c = centres(ob)
+    d = np.min([np.linalg.norm((c-e)*np.array([.8, 1, 1.35]), axis=1) for e in eyes], axis=0)/span
+    return np.clip((d-.3)/.17, 0, 1)
+
+
+lids = mask(around_eyes)
+blend = pixels(colour)
+blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])
+colour.pixels.foreach_set(blend.ravel())
+# The lid ring tucks under the face skin: that seam is not a crease to darken.
+weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), lids)
 # Hair locks are thin two-sided strips: the projection can land on their back face and
 # invert the normal. Their shading comes from the hair cards, not from a normal map.
-relief = mask(lambda n: 0 if shiny(n) or hairy(n) else 1)
+relief = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids)
 flat_normal = pixels(normal)
 flat_normal[:, :3] = flat_normal[:, :3]*relief[:, None]+np.array([.5, .5, 1])*(1-relief[:, None])
 normal.pixels.foreach_set(flat_normal.ravel())
