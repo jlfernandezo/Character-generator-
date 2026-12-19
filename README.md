@@ -362,7 +362,7 @@ Lentes, audífonos y mascarilla pertenecen a la cabeza y se pesan a `Head`. Con 
 - Dos tirantes de 5 cm que suben por delante, pasan por la mitad del hombro y bajan por la espalda hasta la banda alta.
 - Ribete en el ruedo, el cierre, las sisas y el cuello.
 
-El chaleco mide la ropa ya construida y queda 1 cm por encima, sin bajar nunca de su superficie. Bajo el pecho cae recto y no se ciñe a la cintura. Es la sección `06 Chaleco`: se pesa como el torso de las prendas y sigue la contextura. La norma no fija la posición de los logos ni de las leyendas: no se incluyen.
+En el NPC la cinta y el ribete no se modelan: se pintan sobre la tela desde la versión de 100.000 triángulos, como las costuras y las uñas. A 8.000 triángulos las capas de 4,5 mm se juntaban al simplificar. El chaleco mide la ropa ya construida y queda 1 cm por encima, sin bajar nunca de su superficie. Bajo el pecho cae recto y no se ciñe a la cintura. Es la sección `06 Chaleco`: se pesa como el torso de las prendas y sigue la contextura. La norma no fija la posición de los logos ni de las leyendas: no se incluyen.
 
 `--glasses` añade una montura metálica rectangular como pieza de la cabeza (`12 Lentes`, pesada a `Head`). Los aros quedan a 1,2 cm delante de las córneas, el puente sobre la raíz nasal y las patillas siguen el cráneo hasta las orejas. Elegir el color con `--glasses-color 3d5878`. Se modelan en 3D en todos los niveles y no se reducen al simplificar, para que el tubo no se corte: cuestan unos 350 triángulos bajo 15.000 (sección triangular), 660 hasta 30.000 y 950 por encima. No tienen cristal. En el NPC se hornean con el cuerpo, sin oclusión propia.
 
