@@ -97,7 +97,10 @@ def recipe(args):
  if c['face_rig'] not in FACE_RIGS:raise ValueError('face_rig debe ser uno de '+', '.join(FACE_RIGS))
  if c['sex'] not in ('female','male') or c['detail'] not in LEVELS:raise ValueError('Revisar sex o detail')
  if type(c['seed'])!=int or c['cut'] not in ['swept','short','bald','ponytail'] or any(type(c[k])!=bool for k in ('beard',*ITEMS)):raise ValueError('Revisar seed, cut, beard y accesorios')
- if not isinstance(c['triangles'],list) or not c['triangles'] or any(type(n)!=int or n<10000 for n in c['triangles']):raise ValueError('Usar uno o varios máximos enteros desde 10000. Para menos, retopologizar y verificar aparte.')
+ import npc
+ least=npc.MIN_TRIANGLES if getattr(args,'npc',False) else npc.REGULAR_MIN
+ if not isinstance(c['triangles'],list) or not c['triangles'] or any(type(n)!=int or n<least for n in c['triangles']):
+  raise ValueError(f'Usar uno o varios máximos enteros desde {least}. '+('Con --npc se admite desde 4000.' if least>npc.MIN_TRIANGLES else 'Para menos, retopologizar y verificar aparte.'))
  c['triangles']=sorted(set(c['triangles']),reverse=True)
  return c
 def main():
@@ -138,6 +141,8 @@ def main():
  ap.add_argument('--portrait',action='store_true',help='Añadir retratos frontal y tres cuartos de cada nivel')
  ap.add_argument('--demo',action='store_true',help='Incluir el clip de diagnóstico en los archivos finales')
  ap.add_argument('--samples',type=int,default=8)
+ ap.add_argument('--npc',action='store_true',help='Añadir por nivel un GLB para juego con un solo material horneado desde 100.000 triángulos (admite desde 4000)')
+ ap.add_argument('--npc-texture',type=int,default=1024,help='Lado de las texturas del NPC: 512, 1024 o 2048')
  ap.add_argument('--poses',type=Path,help='Archivo JSON de clips de manos que se hornean en el GLB como pose_<nombre>')
  ap.add_argument('--pose-presets',type=Path,nargs='+',default=[],help='Presets de mano propios; pisan a los del generador con el mismo nombre')
  ap.add_argument('--strict',action='store_true',help='Fallar si una pose pide algo fuera de la anatomía en vez de recortarlo')
@@ -187,6 +192,8 @@ def main():
    if c['phone'] and any(key['left'] is not None for clip in clips.values() for key in clip['keys']):
     raise ValueError('El teléfono ocupa la mano izquierda. Usa right, deja left en rest o desactiva el teléfono con --no-phone.')
  except (OSError,ValueError) as e:ap.error(str(e))
+ import npc
+ if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')
  if c.get('phone_action') in ('read','browse'):args.demo=True
  blender=shutil.which('blender')
  if not blender:raise SystemExit('Requiere Blender 4.3 en PATH')
@@ -205,16 +212,24 @@ def main():
   (tmp/(name+'-receta.json')).write_text(json.dumps(portable(c,out),indent=2))
   if clips:(tmp/'poses.json').write_text(json.dumps(clips))
   results=[]
-  for cap in c['triangles']:
-   stem=name+'-'+str(cap)
+  def build_level(stem,cap,demo,portrait,game=False):
    try:geometry.build(c,cap,tmp/'data.gz',source,pbr)
    except ValueError as exc:ap.error(str(exc))
-   cmd=[blender,'-b','--factory-startup','--disable-autoexec','-t','6','--python-exit-code','1','-P',str(ROOT/'export.py'),'--',stem,str(cap),str(int(args.demo)),str(max(2,args.samples)),str(int(args.portrait))]
+   cmd=[blender,'-b','--factory-startup','--disable-autoexec','-t','6','--python-exit-code','1','-P',str(ROOT/'export.py'),'--',stem,str(cap),str(int(demo)),str(max(2,args.samples)),str(int(portrait))]
    if addon:cmd.append(addon)
    logfile=tmp/'build.log'
    with logfile.open('w') as log:
-    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT)
+    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0'})
    if result.returncode:raise SystemExit(logfile.read_text(errors='replace')[-3500:]+'\nFalló Blender')
+  if args.npc:
+   # The bake reads folds, seams and the face from a dense build of the same recipe.
+   origin=npc.source_cap(c['triangles'])
+   source_blend=tmp/(name+'-'+str(origin)+'.blend') if origin else tmp/'_fuente-npc.blend'
+   if not origin:build_level('_fuente-npc',npc.SOURCE,False,False)
+  for cap in c['triangles']:
+   stem=name+'-'+str(cap)
+   # The dense source level keeps every piece: it is what the NPC bake reads.
+   build_level(stem,cap,args.demo,args.portrait,args.npc and cap!=origin)
    skeleton=json.loads((tmp/'skeleton.json').read_text())
    limits=joints.embed(skeleton,tmp/(stem+'.glb'),c['joint_laxity'])
    report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'))
@@ -245,8 +260,14 @@ def main():
    if results and results[0]['anatomy_cm']!=report['anatomy_cm']:raise ValueError('Cambió el reposo entre LOD')
    if results and results[0]['hands']['axes']!=report['hands']['axes']:raise ValueError('Cambiaron los ejes de la mano entre LOD')
    if results and results[0]['joint_limits']!=report['joint_limits']:raise ValueError('Cambiaron los límites articulares entre LOD')
+   if args.npc:
+    glb=tmp/(stem+'-npc.glb')
+    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'))
+    npc.patch(glb,limits)
+    report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report),**info}
    results.append(report)
    print(stem,report['triangles'],'triángulos',len(report['hierarchy']),'huesos',flush=True)
+   if args.npc:print(stem+'-npc',report['npc']['triangles'],'triángulos',report['npc']['draw_calls'],'materiales',flush=True)
   (tmp/(name+'-control.json')).write_text(json.dumps(results,indent=2,ensure_ascii=False))
   for p in tmp.glob(name+'-*'):p.rename(out/p.name)
 if __name__=='__main__':main()

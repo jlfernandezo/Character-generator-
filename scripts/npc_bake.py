@@ -1,0 +1,542 @@
+"""Bake a game NPC from a generated level: one opaque skinned mesh with one material.
+
+Run inside Blender on a level .blend written by export.py:
+  blender -b Nivel.blend -P npc_bake.py -- salida.glb fuente.blend 1024 [render.png]
+
+The colour, normals and roughness come from the source level (usually 100k) projected
+onto the low mesh, so folds, seams and facial relief survive the decimation. Ambient
+occlusion is baked on the low mesh itself. Alpha-tested parts (hair cards, accessory
+atlas) keep their own textures and become one extra mesh each.
+"""
+import bpy, sys, os, math, json, re
+import numpy as np
+from mathutils import Vector
+
+args = sys.argv[sys.argv.index('--')+1:]
+OUT, SOURCE, SIZE = args[0], args[1], int(args[2])
+PREVIEW = args[3] if len(args) > 3 else ''
+HEAD = 2.6
+SAME = os.path.abspath(SOURCE) == os.path.abspath(bpy.data.filepath)
+
+sc = bpy.context.scene
+sc.render.engine = 'CYCLES'
+sc.cycles.device = 'CPU'
+sc.frame_set(1)
+arm = next(o for o in sc.objects if o.type == 'ARMATURE')
+arm.data.pose_position = 'REST'
+height = max(b.head_local.z for b in arm.data.bones)/.93
+
+
+def principled(mat):
+    return next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if mat and mat.use_nodes else None
+
+
+def cutout(ob):
+    for mat in ob.data.materials:
+        bs = principled(mat)
+        if bs and bs.inputs['Alpha'].is_linked:
+            return mat
+    return None
+
+
+def parts(owner):
+    return [o for o in sc.objects if o.type == 'MESH' and o.parent == owner]
+
+
+low = parts(arm)
+solid = [o for o in low if not cutout(o)]
+cards = [o for o in low if cutout(o)]
+
+# Source: a denser level of the same recipe (same rest pose and skeleton) or this one.
+holder = bpy.data.collections.new('Fuente')
+sc.collection.children.link(holder)
+if SAME:
+    high = []
+    for o in solid:
+        c = o.copy()
+        c.data = o.data.copy()
+        holder.objects.link(c)
+        high.append(c)
+else:
+    with bpy.data.libraries.load(SOURCE, link=False) as (src, dst):
+        dst.objects = list(src.objects)
+    rig = next(o for o in dst.objects if o and o.type == 'ARMATURE')
+    rig.data.pose_position = 'REST'
+    high = []
+    for o in dst.objects:
+        if not o or o.type != 'MESH' or o.parent != rig:
+            continue
+        holder.objects.link(o)
+        if cutout(o) or o.name.startswith('ACC/'):
+            continue
+        high.append(o)
+    holder.objects.link(rig)
+for o in high:
+    m = o.matrix_world.copy()
+    o.parent = None
+    o.matrix_world = m
+    for mod in list(o.modifiers):
+        o.modifiers.remove(mod)
+    if o.data.shape_keys:
+        o.shape_key_clear()
+for o in holder.objects:
+    if o not in high:
+        o.hide_render = True
+        o.hide_viewport = True
+
+# Textures of the original materials keep reading their own UV layer after joining.
+for o in solid+high:
+    if not o.data.uv_layers:
+        continue
+    name = o.data.uv_layers[0].name
+    for mat in o.data.materials:
+        tree = mat.node_tree
+        for n in list(tree.nodes):
+            if n.type == 'TEX_IMAGE' and not n.inputs['Vector'].is_linked:
+                uv = tree.nodes.new('ShaderNodeUVMap')
+                uv.uv_map = name
+                tree.links.new(uv.outputs['UV'], n.inputs['Vector'])
+for o in solid:
+    o.data.uv_layers.new(name='NPC')
+    o.data.uv_layers.active = o.data.uv_layers['NPC']
+
+
+def select(objs, active):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = active
+
+
+def key(o):
+    """(section, material) from 'section · material', without Blender's .001 suffix."""
+    name = re.sub(r'\.\d{3}$', '', o.name)
+    head, _, tail = name.partition(' · ')
+    return head, tail
+
+
+# Each low piece is projected only from its own piece in the source, plus the source
+# details that this level dropped (seams, stitches, nail rims). A shirt edge never picks
+# up the tee beneath it and an eyelid never picks up the white of the eye.
+pieces = solid
+kept = {key(o) for o in pieces}
+sources = {}
+for o in high:
+    s, k = key(o)
+    if (s, k) in kept:
+        sources.setdefault((s, k), []).append(o)
+for o in high:
+    s, k = key(o)
+    if (s, k) in kept:
+        continue
+    owner = [(a, b) for a, b in kept if a == s]
+    # Dropped details go onto the largest piece of the same region.
+    if owner:
+        main = max(owner, key=lambda ab: sum(len(x.data.polygons) for x in pieces if key(x) == ab))
+        sources.setdefault(main, []).append(o)
+
+
+# One unwrap for the whole character. The head gets more texels: at crowd distance
+# the face and hair are what tells two passengers apart.
+face = next((o for o in pieces if key(o) == ('01 Rostro', 'Piel')), pieces[0])
+select(pieces, face)
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003, area_weight=0, correct_aspect=True, scale_to_bounds=False)
+bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def islands(mesh, layer):
+    """Faces joined by edges whose UVs coincide on both sides."""
+    uv = np.empty(len(mesh.loops)*2, np.float32)
+    layer.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    parent = list(range(len(mesh.polygons)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    seen = {}
+    for p in mesh.polygons:
+        loops = list(p.loop_indices)
+        for a, b in zip(loops, loops[1:]+loops[:1]):
+            va, vb = mesh.loops[a].vertex_index, mesh.loops[b].vertex_index
+            key = (min(va, vb), max(va, vb))
+            ua, ub = (uv[a], uv[b]) if va < vb else (uv[b], uv[a])
+            sig = (round(float(ua[0]), 5), round(float(ua[1]), 5), round(float(ub[0]), 5), round(float(ub[1]), 5))
+            other = seen.get(key)
+            if other is None:
+                seen[key] = (p.index, sig)
+            elif other[1] == sig:
+                parent[find(p.index)] = find(other[0])
+    return np.array([find(i) for i in range(len(parent))]), uv
+
+
+neck = next(b.head_local for b in arm.data.bones if b.name == 'Neck')
+for ob in pieces:
+    mesh = ob.data
+    group, uv = islands(mesh, mesh.uv_layers['NPC'])
+    co = np.empty(len(mesh.vertices)*3, np.float32)
+    mesh.vertices.foreach_get('co', co)
+    co = (np.array(ob.matrix_world)[:3, :3]@co.reshape(-1, 3).T).T+np.array(ob.matrix_world)[:3, 3]
+    centre = np.array([co[list(p.vertices)].mean(0) for p in mesh.polygons])
+    loop_face = np.empty(len(mesh.loops), int)
+    for p in mesh.polygons:
+        loop_face[list(p.loop_indices)] = p.index
+    for g in np.unique(group):
+        faces = group == g
+        z = centre[faces, 2].mean()
+        gain = HEAD if z > neck.z-.01 else (1.25 if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
+        if gain == 1:
+            continue
+        loops = np.flatnonzero(faces[loop_face])
+        mid = uv[loops].mean(0)
+        uv[loops] = mid+(uv[loops]-mid)*gain
+    mesh.uv_layers['NPC'].data.foreach_set('uv', uv.ravel())
+select(pieces, face)
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.select_all(action='SELECT')
+bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=2.5/SIZE, shape_method='CONCAVE')
+bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def coverage():
+    area = 0
+    for ob in pieces:
+        layer = ob.data.uv_layers['NPC'].data
+        for p in ob.data.polygons:
+            pts = [layer[i].uv for i in p.loop_indices]
+            area += .5*abs(sum(a.x*b.y-b.x*a.y for a, b in zip(pts, pts[1:]+pts[:1])))
+    return round(area, 3)
+
+
+USED = coverage()
+
+
+def pixels(img):
+    a = np.empty(SIZE*SIZE*4, np.float32)
+    img.pixels.foreach_get(a)
+    return a.reshape(-1, 4)
+
+
+def image(name, colour, data):
+    img = bpy.data.images.new(name, SIZE, SIZE, alpha=False)
+    img.colorspace_settings.name = 'Non-Color' if data else 'sRGB'
+    img.generated_color = colour
+    return img
+
+
+def target(img):
+    for mat in {m for o in pieces for m in o.data.materials}:
+        tree = mat.node_tree
+        node = tree.nodes.get('NPC destino') or tree.nodes.new('ShaderNodeTexImage')
+        node.name = 'NPC destino'
+        node.image = img
+        tree.nodes.active = node
+
+
+bake = sc.render.bake
+bake.margin = 2
+bake.margin_type = 'EXTEND'
+bake.max_ray_distance = .06
+bake.cage_extrusion = .02
+sc.cycles.samples = 1
+
+
+def run(kind, projected=False):
+    bake.use_clear = False
+    if not projected:
+        select(pieces, face)
+        bake.use_selected_to_active = False
+        bpy.ops.object.bake(type=kind, use_clear=False)
+        return
+    bake.use_selected_to_active = True
+    for ob in pieces:
+        match = sources.get(key(ob))
+        if not match:
+            continue
+        select(match+[ob], ob)
+        bpy.ops.object.bake(type=kind, use_clear=False)
+
+
+rough = image('NPC rugosidad', (.7, .7, .7, 1), True)
+target(rough)
+run('ROUGHNESS')
+
+# Flat albedo reads as plasticine. Add what a texture artist would paint by hand:
+# grime in the creases, worn ridges, a slow mottle and a fine fibre grain on cloth.
+SKIN = ('Piel', 'Rostro', 'Labio', 'Bermellón', 'Pómulo', 'Uñas', 'Comisuras')
+HAIR = ('Cabello', 'Mechones', 'Castaño', 'Barba', 'Bigote', 'Vello', 'Puntas')
+SHINY = ('Esclerótica', 'Avellana', 'Limbo', 'Miel', 'Pupila', 'Menisco', 'Reflejo', 'Móvil', 'Acero', 'Esfera', 'Vidrio', 'Corozo')
+
+
+def emission(mat):
+    tree = mat.node_tree
+    if tree.get('npc_emission'):
+        return
+    tree['npc_emission'] = True
+    nodes, link = tree.nodes, tree.links.new
+    out = next((n for n in nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None) or nodes.new('ShaderNodeOutputMaterial')
+    bs = principled(mat)
+    em = nodes.new('ShaderNodeEmission')
+    base = bs.inputs['Base Color'] if bs else None
+    rgb = nodes.new('ShaderNodeRGB')
+    rgb.outputs[0].default_value = tuple(base.default_value) if base else (.5, .5, .5, 1)
+    source = base.links[0].from_socket if base is not None and base.is_linked else rgb.outputs[0]
+    name = mat.name
+    shiny = any(k in name for k in SHINY)
+    skin = any(k in name for k in SKIN)
+    hair = any(k in name for k in HAIR)
+    colour = source
+    if not shiny:
+        geo = nodes.new('ShaderNodeNewGeometry')
+        coords = nodes.new('ShaderNodeTexCoord')
+        # Pointiness of the dense source: concave < .5 < convex.
+        curve = nodes.new('ShaderNodeMapRange')
+        curve.inputs['From Min'].default_value = .44
+        curve.inputs['From Max'].default_value = .56
+        amount = .06 if skin else (.1 if hair else .15)
+        curve.inputs['To Min'].default_value = 1-amount
+        curve.inputs['To Max'].default_value = 1+amount*.55
+        link(geo.outputs['Pointiness'], curve.inputs['Value'])
+        mottle = nodes.new('ShaderNodeTexNoise')
+        mottle.inputs['Scale'].default_value = 7 if skin else 11
+        mottle.inputs['Detail'].default_value = 5
+        link(coords.outputs['Object'], mottle.inputs['Vector'])
+        slow = nodes.new('ShaderNodeMapRange')
+        spread = .025 if skin else .07
+        slow.inputs['To Min'].default_value = 1-spread
+        slow.inputs['To Max'].default_value = 1+spread
+        link(mottle.outputs['Fac'], slow.inputs['Value'])
+        grain = nodes.new('ShaderNodeTexNoise')
+        grain.inputs['Scale'].default_value = 260 if hair else 140
+        grain.inputs['Detail'].default_value = 2
+        link(coords.outputs['Object'], grain.inputs['Vector'])
+        fine = nodes.new('ShaderNodeMapRange')
+        spread = 0 if skin else .07
+        fine.inputs['To Min'].default_value = 1-spread
+        fine.inputs['To Max'].default_value = 1+spread
+        link(grain.outputs['Fac'], fine.inputs['Value'])
+        product = None
+        for factor in (curve, slow, fine):
+            m = nodes.new('ShaderNodeVectorMath')
+            m.operation = 'MULTIPLY'
+            link(colour, m.inputs[0])
+            link(factor.outputs[0], m.inputs[1])
+            colour = m.outputs[0]
+    link(colour, em.inputs['Color'])
+    link(em.outputs[0], out.inputs['Surface'])
+    if out.inputs['Displacement'].is_linked:
+        tree.links.remove(out.inputs['Displacement'].links[0])
+
+
+for o in pieces+high:
+    for mat in o.data.materials:
+        emission(mat)
+# Projected texels where the source has no surface nearby keep a sentinel colour and
+# are filled from the low mesh's own material afterwards.
+MISS = (1, 0, 1, 1)
+own = image('NPC color propio', (.5, .5, .5, 1), False)
+target(own)
+run('EMIT')
+colour = image('NPC color', MISS, False)
+target(colour)
+run('EMIT', True)
+
+
+def fill(img, sentinel, other, grow=24):
+    """Grow projected texels into the ones the source missed, then fall back to other."""
+    a = pixels(img).reshape(SIZE, SIZE, 4)
+    miss = (np.abs(a[..., :3]-np.array(sentinel[:3])) < .02).all(-1)
+    share = float(miss.mean())
+    for _ in range(grow):
+        if not miss.any():
+            break
+        total = np.zeros_like(a)
+        count = np.zeros((SIZE, SIZE, 1), np.float32)
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            ok = np.roll(~miss, step, axis)
+            total += np.roll(a, step, axis)*ok[..., None]
+            count += ok[..., None]
+        grow_now = miss & (count[..., 0] > 0)
+        a[grow_now] = total[grow_now]/count[grow_now]
+        miss &= ~grow_now
+    a = a.reshape(-1, 4)
+    flat = miss.ravel()
+    a[flat] = other[flat] if np.ndim(other) == 2 else other
+    img.pixels.foreach_set(a.ravel())
+    return share
+
+
+normal = image('NPC normal', (0, 0, 0, 1), True)
+target(normal)
+run('NORMAL', True)
+
+# Occlusion of the low mesh alone, short range, without the source or the studio.
+for o in sc.objects:
+    if o not in pieces and o.type == 'MESH':
+        o.hide_render = True
+for o in cards:
+    o.hide_render = False
+sc.world.light_settings.distance = .11*height/1.75
+sc.cycles.samples = 48
+occlusion = image('NPC oclusión', (1, 1, 1, 1), True)
+target(occlusion)
+run('AO')
+sc.cycles.samples = 1
+
+
+MISSED = dict(color=round(fill(colour, MISS, pixels(own)), 4), normal=round(fill(normal, (0, 0, 0), np.array([.5, .5, 1, 1])), 4))
+# Thin hair locks sit a few millimetres over the scalp and eyes over the lids: full
+# occlusion would paint them black. Weight it per material.
+def mask(rule):
+    """Per-texel weight from the material of each low piece, rasterised in UV space."""
+    out = np.ones((SIZE, SIZE), np.float32)
+    for ob in pieces:
+        w = rule(key(ob)[1])
+        if w == 1:
+            continue
+        layer = ob.data.uv_layers['NPC'].data
+        for p in ob.data.polygons:
+            pts = np.array([layer[i].uv for i in p.loop_indices])*SIZE-.5
+            for i in range(1, len(pts)-1):
+                tri = pts[[0, i, i+1]]
+                x0, y0 = np.maximum(np.floor(tri.min(0)).astype(int)-2, 0)
+                x1, y1 = np.minimum(np.ceil(tri.max(0)).astype(int)+2, SIZE-1)
+                if x1 < x0 or y1 < y0:
+                    continue
+                gx, gy = np.meshgrid(np.arange(x0, x1+1), np.arange(y0, y1+1))
+                (ax, ay), (bx, by), (cx, cy) = tri
+                det = (by-cy)*(ax-cx)+(cx-bx)*(ay-cy)
+                if abs(det) < 1e-12:
+                    continue
+                l1 = ((by-cy)*(gx-cx)+(cx-bx)*(gy-cy))/det
+                l2 = ((cy-ay)*(gx-cx)+(ax-cx)*(gy-cy))/det
+                inside = (l1 > -.3) & (l2 > -.3) & (1-l1-l2 > -.3)
+                block = out[y0:y1+1, x0:x1+1]
+                block[inside] = np.minimum(block[inside], w)
+    return out.ravel()
+
+
+def shiny(name):
+    return any(k in name for k in SHINY)
+
+
+def hairy(name):
+    return any(k in name for k in HAIR)
+
+
+weight = mask(lambda n: 0 if shiny(n) else (.3 if hairy(n) else 1))
+# Hair locks are thin two-sided strips: the projection can land on their back face and
+# invert the normal. Their shading comes from the hair cards, not from a normal map.
+relief = mask(lambda n: 0 if shiny(n) or hairy(n) else 1)
+flat_normal = pixels(normal)
+flat_normal[:, :3] = flat_normal[:, :3]*relief[:, None]+np.array([.5, .5, 1])*(1-relief[:, None])
+normal.pixels.foreach_set(flat_normal.ravel())
+ao = np.clip(pixels(occlusion)[:, 0], 0, 1)
+ao = 1-(1-ao)*weight
+albedo = pixels(colour)
+albedo[:, :3] *= (.5+.5*ao)[:, None]
+albedo[:, :3] = np.clip(albedo[:, :3], 0, 1)
+colour.pixels.foreach_set(albedo.ravel())
+orm = np.ones_like(albedo)
+orm[:, 0] = .25+.75*ao
+orm[:, 1] = np.clip(pixels(rough)[:, 0], .3, 1)
+orm[:, 2] = 0
+packed = image('NPC orm', (1, 1, 0, 1), True)
+packed.pixels.foreach_set(orm.ravel())
+# Colour and normals compress well as JPEG. Occlusion and roughness share one image:
+# chroma subsampling would mix them, so it stays PNG.
+import tempfile
+spool = tempfile.mkdtemp()
+
+
+def stored(img, kind):
+    path = os.path.join(spool, img.name.replace(' ', '_')+('.jpg' if kind == 'JPEG' else '.png'))
+    img.filepath_raw = path
+    img.file_format = kind
+    img.save(quality=90)
+    new = bpy.data.images.load(path)
+    new.colorspace_settings.name = img.colorspace_settings.name
+    new.name = img.name
+    new.pack()
+    return new
+
+
+colour, normal, packed = stored(colour, 'JPEG'), stored(normal, 'JPEG'), stored(packed, 'PNG')
+
+# The single material of the body.
+mat = bpy.data.materials.new('NPC · cuerpo')
+mat.use_nodes = True
+tree = mat.node_tree
+nodes, link = tree.nodes, tree.links.new
+bs = principled(mat)
+bs.inputs['Specular IOR Level'].default_value = .38
+tc = nodes.new('ShaderNodeTexImage')
+tc.image = colour
+link(tc.outputs['Color'], bs.inputs['Base Color'])
+tn = nodes.new('ShaderNodeTexImage')
+tn.image = normal
+nm = nodes.new('ShaderNodeNormalMap')
+nm.uv_map = 'NPC'
+link(tn.outputs['Color'], nm.inputs['Color'])
+link(nm.outputs['Normal'], bs.inputs['Normal'])
+to = nodes.new('ShaderNodeTexImage')
+to.image = packed
+sep = nodes.new('ShaderNodeSeparateColor')
+link(to.outputs['Color'], sep.inputs['Color'])
+link(sep.outputs['Green'], bs.inputs['Roughness'])
+group = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+group.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+settings = nodes.new('ShaderNodeGroup')
+settings.node_tree = group
+link(sep.outputs['Red'], settings.inputs['Occlusion'])
+select(pieces, face)
+bpy.ops.object.join()
+body = face
+body.name = body.data.name = 'NPC · cuerpo'
+mesh = body.data
+mesh.materials.clear()
+mesh.materials.append(mat)
+for layer in [l for l in mesh.uv_layers if l.name != 'NPC']:
+    mesh.uv_layers.remove(layer)
+for attr in list(mesh.color_attributes):
+    mesh.color_attributes.remove(attr)
+
+# Alpha-tested parts: one mesh per material.
+masked = {}
+for o in cards:
+    masked.setdefault(cutout(o).name, []).append(o)
+extra = []
+for name, objs in masked.items():
+    select(objs, objs[0])
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    ob.name = ob.data.name = 'NPC · '+('vello' if 'Vello' in name else 'recortes')
+    extra.append(ob)
+
+bpy.data.collections.remove(holder)
+for o in list(bpy.data.objects):
+    if o.type == 'MESH' and o.users == 0:
+        bpy.data.objects.remove(o)
+arm.data.pose_position = 'POSE'
+select([arm, body]+extra, arm)
+animated = bool(bpy.data.actions)
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', export_yup=True, use_selection=True,
+                          export_materials='EXPORT', export_skins=True, export_morph=True, export_animations=animated,
+                          export_def_bones=False, export_animation_mode='ACTIONS', export_image_format='AUTO', export_jpeg_quality=90)
+json.dump(dict(texture=SIZE, uv_coverage=USED, missed=MISSED, masked=sorted(masked)), open(os.path.splitext(os.path.abspath(OUT))[0]+'.json', 'w'))
+if PREVIEW:
+    sc.frame_set(1)
+    sc.cycles.samples = 24
+    sc.cycles.use_denoising = True
+    for o in sc.objects:
+        if o.type == 'MESH':
+            o.hide_render = o not in [body]+extra and not o.name.startswith('Fondo')
+    sc.render.filepath = os.path.abspath(PREVIEW)
+    bpy.ops.render.render(write_still=True)

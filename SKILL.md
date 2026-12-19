@@ -144,6 +144,7 @@ Elegir una plantilla de la tabla para empezar. Cada fila ofrece una forma de car
 | `--seed` | Semilla entera para las variaciones finas del pelo y vello. Preservarla para la misma persona |
 | `--triangles` | Uno o varios máximos enteros por personaje completo, sin separadores. Cada máximo genera un archivo independiente |
 | `--samples` | Muestras del render. Usar 4 para inspección rápida y 24 o más para presentación |
+| `--npc`, `--npc-texture` | GLB de juego por nivel con un material horneado desde 100.000 triángulos. Admite límites desde 4000. Textura de 512, 1024 o 2048 px |
 
 ## Rig facial opcional
 
@@ -168,6 +169,10 @@ Si el personaje usa el teléfono, elegir `--phone-action browse` para levantarlo
 Con `--phone`, la mano izquierda tiene una pose de agarre específica. La prueba de movimiento mantiene ese agarre y mueve los dedos libres de la derecha. Al importar otro clip, revisar las rotaciones de las falanges. Para abrir la mano y quitar el teléfono usar `--no-phone`.
 
 Para tres niveles, usar `--triangles 120000 45000 15000 --detail auto`. Desde 100.000 corresponde alta, con objetos 3D. De 30.000 a 99.999 corresponde media, con texturas de 512 píxeles por recorte. En baja, de 10.000 a 29.999, usar 256 píxeles por recorte. Se comparte un atlas RGBA integrado en el GLB y el Blender. Las superficies de soporte se incluyen en el presupuesto. En vista de perfil los recortes pueden perder volumen. Inspeccionar la silueta a la distancia de uso, especialmente en gorra y correas. Comprobar que `accessories` en el informe tenga todas las piezas y muestre `mesh` en alta o `texture` en las demás. Conservar todas las banderas al generar los niveles del mismo personaje.
+
+## NPC para juegos
+
+Para multitudes y pasajeros usar `--npc` con uno o dos niveles bajos, por ejemplo `--triangles 8000 5000`. Revisar `<nombre>-<límite>-npc.png` y el campo `npc` del informe: `draw_calls` debe ser 2 o 3 y `materials` empezar por `NPC · cuerpo`. Para comparar con el nivel normal importar ambos GLB en el motor con la misma luz. Revisar pelo, ojos, puños y cuello de la camisa a la distancia de uso. Usar `--npc-texture 512` para los NPC lejanos y 2048 solo para primeros planos. Conservar la receta: el NPC se regenera con las mismas banderas.
 
 ## Reglas de continuidad
 

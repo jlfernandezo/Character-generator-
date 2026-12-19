@@ -4,6 +4,29 @@ Generador de hombres y mujeres animables para Blender y Godot. Parte de una rece
 
 ![Mateo en reposo, en movimiento y de espaldas](examples/Mateo/vistas.jpg)
 
+## NPC para juegos
+
+![Nivel de 10.000 triángulos antes y después del horneado NPC](examples/NPC/Comparacion.jpg)
+
+Con `--npc` cada nivel entrega además `<nombre>-<límite>-npc.glb`. Une el cuerpo, la ropa, los ojos y el pelo en una malla con un material y tres texturas. Incluye color, normales y un mapa ORM con oclusión en R y rugosidad en G. El pelo con transparencia y el atlas de accesorios quedan como recortes con `alphaMode` `MASK`. Así el NPC usa de dos a tres llamadas de dibujo en lugar de unas cuarenta. Conserva el esqueleto, los pesos, los clips, los morfos faciales y los límites articulares del nivel.
+
+```sh
+python -B scripts/create.py --preset tomas --npc --triangles 8000 5000 --out pasajeros
+python -B scripts/create.py --base examples/Rostros/ines-receta.json --name Pasajera --npc --npc-texture 512 --triangles 6000 --out pasajeros
+```
+
+El color y el relieve se proyectan desde una versión de 100.000 triángulos de la misma receta. Si pides un nivel de 60.000 o más, se usa ese. Cada prenda toma color solo de su propia pieza, así el borde de una camisa no recoge la polera de abajo. Las costuras, las uñas y las pestañas que el nivel bajo elimina quedan pintadas sobre la superficie. La oclusión se calcula sobre la malla baja con un alcance de unos 11 cm. Se oscurecen pliegues, bolsillos, axilas y el cuello de la camisa. Se añade una variación lenta de tono y un grano de fibra en la tela para quitar el aspecto de plasticina. En el pelo y los ojos la oclusión se atenúa y no se usa mapa de normales.
+
+| Opción | Efecto |
+|---|---|
+| `--npc` | Hornea un GLB de juego por nivel y admite límites desde 4.000 triángulos |
+| `--npc-texture 512`, `1024` o `2048` | Lado de las tres texturas. 1024 por defecto. La cabeza recibe unas 2,6 veces más píxeles por centímetro que el cuerpo |
+
+- Con `--npc` los niveles, salvo el que sirve de fuente, omiten los brillos oculares, el menisco y las uñas. Bajo 12.000 también omiten las pestañas y dan menos triángulos a las manos. Ese presupuesto pasa a la cara y a la silueta de la ropa. El GLB normal del nivel también cambia.
+- Cada NPC tarda unos dos minutos en CPU. Si no pediste un nivel de 60.000 o más, se suma la construcción interna de la fuente.
+- El informe `*-control.json` guarda en `npc` los triángulos, las llamadas de dibujo, los materiales, el tamaño de textura y la cobertura del atlas. La verificación compara el reposo con el nivel y revisa UV, pesos, suelo, clips y texturas.
+- En Godot el mapa ORM se importa como oclusión y rugosidad. Si la escena usa SSAO, revisar que los pliegues no queden demasiado oscuros. Para muchos NPC conviene compartir el material de pelo entre instancias del mismo personaje.
+
 ## Smartphones
 
 ### Animar el uso del teléfono
@@ -346,7 +369,7 @@ Para crear otro pasajero con dos niveles de detalle, elegir una plantilla y espe
 python scripts/create.py --out salida-nico --preset leo --name Nico --no-beard --cut short --triangles 60000 15000
 ```
 
-El mínimo automático es de 10.000 triángulos por personaje. Cada nivel se entrega como archivo independiente. La jerarquía de huesos se mantiene, aunque la topología cambia. Para multitudes, evaluar también la cantidad de materiales y llamadas de dibujo en el motor.
+El mínimo automático es de 10.000 triángulos por personaje, o 4.000 con `--npc`. Cada nivel se entrega como archivo independiente. La jerarquía de huesos se mantiene, aunque la topología cambia. Para multitudes, evaluar también la cantidad de materiales y llamadas de dibujo en el motor.
 
 Consultar `python scripts/create.py --help`, la [guía de parámetros y generación asistida](SKILL.md) y los [criterios de control](references/controles.md).
 
