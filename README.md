@@ -48,6 +48,34 @@ Pendiente del lado de SMS2:
 - `passenger_poses.gd` tiene en `APOYO` una altura de apoyo por modelo. Medir y agregar la de cada pasajero nuevo.
 - Son seis llamadas de dibujo, como los modelos actuales, con un tercio de los triángulos y una sola textura. Para bajar a dos, unir las mallas después de `mocap.py`, conservando `pelo` si se usa el cambio de peinado.
 
+### Kit de avatar para el juego
+
+`--avatar-kit` (con `--npc --rig sms2`) deja un personaje que el juego ajusta sin Blender: SMS2 lo usa para que el jugador cree su avatar de conductor.
+
+```sh
+python -B scripts/create.py --preset mateo --outfit office --vest --npc --rig sms2 --avatar-kit --triangles 8000 --out kit
+```
+
+![El mismo kit en Godot con cinco combinaciones de controles y estaturas](examples/Avatar/Kit-conductor.jpg)
+
+Junto a `<nombre>-<límite>-npc.glb` sale `<nombre>-<límite>-kit.json`:
+
+- **Morfos.** El GLB lleva dos shape keys por control anatómico, `<control>.max` y `<control>.min`: 108 controles y 216 morfos en cuerpo, rostro, retrato y detalle. El generador construye la misma malla para cualquier valor de un control, así que cada morfo es exacto: es la diferencia entre la receta base (el control en su valor por defecto) y la receta con el control en su máximo o su mínimo. Se trasladan a la malla reducida como los morfos faciales, pieza por pieza (ropa, pelo y chaleco incluidos).
+- **Pesos.** Con el control en `v` (base `b`, extremos `min` y `max`): `<control>.max` pesa `(v-b)/(max-b)` si `v > b`; `<control>.min` pesa `(b-v)/(b-min)` si `v < b`.
+- **Huesos.** Para cada morfo, el JSON guarda cuánto se mueven la cabeza y la cola de cada hueso, en metros, en ejes de Godot y en el espacio del esqueleto. El juego mueve el reposo de los huesos y recalcula las matrices de enlace de la piel (`B1 = G1⁻¹ · G0 · B0`), para que la malla no se mueva dos veces.
+- **Estatura.** Es una escala uniforme del personaje: estatura / estatura base.
+
+Quedan fuera:
+
+- el volumen de la barba, que cambia la cantidad de mechones;
+- la laxitud articular y las canas, que no mueven la malla;
+- los controles que con esa receta no mueven nada, como el párpado sin rig facial;
+- las pestañas y las uñas, que el NPC pinta.
+
+Calcular los morfos toma unos 80 segundos por nivel. El GLB de 8.000 triángulos pesa unos 9 MB.
+
+![Chaleco del kit de conductor en el NPC de 8.000 triángulos, de espalda y de frente](examples/Avatar/Chaleco-NPC.jpg)
+
 ## Smartphones
 
 ### Animar el uso del teléfono

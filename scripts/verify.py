@@ -30,7 +30,7 @@ def measure_rest(joints, stature, phone=False):
  return {k:round(float(v),2) for k,v in dict(upper_arm=upper,forearm=lower,thigh=thigh,
          shin=shin,hip_height=joints['Hips'][1],wrist_height=joints['LeftHand'][1]).items()}
 
-def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None):
+def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()):
  raw=path.read_bytes()
  magic,ver,size,n,kind=struct.unpack_from('<4s4I',raw)
  if (magic,ver,size,kind)!=(b'glTF',2,len(raw),0x4E4F534A):raise ValueError('Cabecera GLB')
@@ -118,7 +118,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None):
   check(all(hierarchy.get(b)=='Head' for b in face_bones),'huesos faciales bajo Head')
   skin=morphs.get('01 Rostro · Piel',[])
   check(set(MORPHS)<=set(skin),'morfos faciales incompletos en la piel del rostro')
- else:check(not morphs,'morfos inesperados sin rig facial')
+ else:check(all(set(n)<=set(kit) for n in morphs.values()),'morfos inesperados sin rig facial')
  check(not (set(hierarchy)-influenced-{'Root'}),'sin influencias '+str(set(hierarchy)-influenced-{'Root'}))
  check(soles,'sin calzado')
  feet=np.concatenate(soles)
