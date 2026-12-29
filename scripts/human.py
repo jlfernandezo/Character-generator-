@@ -10,6 +10,8 @@ feminine=recipe['sex']=='female'
 natural=recipe.get('finish')=='natural'
 fine=budget>=80000
 medium_hair=budget>=24000
+import os
+close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget==14000
 if natural:
  brow_hair=mat('Cejas',recipe['hair'])
  whiskers=mat('Vello de barba',recipe['hair'])
@@ -292,7 +294,7 @@ t=polar(192)[None,:];u=L(0,1,74)[:,None]
 grid(hair,cap(t,u),True,False,True)
 if natural and recipe['cut']!='bald' and not recipe['cap']:
  # The first row starts just below the sculpted hairline. The last joins the crown.
- count=48 if fine else 24 if medium_hair else 12
+ count=48 if fine else 24 if medium_hair or close_preview else 12
  for i in range(count):
   a=(i+.5)*2*pi/count-pi
   u=L(0,1,9 if fine else 6 if medium_hair else 4)[:,None]
@@ -305,8 +307,8 @@ def strand(p,nrm,width,depth,k,amount):
  nrm=unit(nrm);tang=unit(np.gradient(p,axis=0));side=unit(np.cross(tang,nrm));nrm=unit(np.cross(side,tang))
  u=L(0,1,len(p));shape=(.015+sin(pi*u)**.65)*(1-.27*u)
  tube(k,p,width*shape,depth*shape,n=12,ref=side,cap=False)
- if natural and medium_hair and recipe['cut']!='bald' and not recipe['cap']:
-  take=np.linspace(0,len(p)-1,10 if fine else 6).round().astype(int)
+ if natural and (medium_hair or close_preview) and recipe['cut']!='bald' and not recipe['cap']:
+  take=np.linspace(0,len(p)-1,10 if fine else 4 if close_preview else 6).round().astype(int)
   f=L(-1.3,1.3,4)[None,:,None]
   rise=np.sqrt(clip(1-(f/1.44)**2,0,1))
   surface=p[:,None,:]+(side[:,None,:]*width*f+nrm[:,None,:]*(depth+.085)*rise)*shape[:,None,None]

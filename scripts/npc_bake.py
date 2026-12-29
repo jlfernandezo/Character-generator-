@@ -24,7 +24,8 @@ if '--rig' in args:
     del args[i:i+2]
 OUT, SOURCE, SIZE = args[0], args[1], int(args[2])
 PREVIEW = args[3] if len(args) > 3 else ''
-HEAD = 2.6
+PREVIEW_CLOSE = RIG and os.getenv('SMS2_CLOSE_PREVIEW') == '1'
+HEAD = 3.15 if PREVIEW_CLOSE else 2.6
 SAME = os.path.abspath(SOURCE) == os.path.abspath(bpy.data.filepath)
 
 sc = bpy.context.scene
@@ -200,7 +201,7 @@ for ob in pieces:
     for g in np.unique(group):
         faces = group == g
         z = centre[faces, 2].mean()
-        gain = HEAD if z > neck.z-.01 or camera else (1.25 if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
+        gain = HEAD if z > neck.z-.01 or camera else ((1.85 if PREVIEW_CLOSE else 1.25) if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
         if gain == 1:
             continue
         loops = np.flatnonzero(faces[loop_face])

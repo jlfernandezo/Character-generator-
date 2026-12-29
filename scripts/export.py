@@ -147,6 +147,13 @@ if cap<32000:
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
+if npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1':
+ for i,(ob,s,k) in enumerate(parts):
+  if s=='01 Rostro' and k in ('Piel','Labio','Bermellón','Avellana'):priorities[i]*=1.32
+  if s.startswith('10 Antebrazos') and k=='Piel':
+   # Concentrate collapses on the forearm instead of the fingertips.
+   distal=[v.index for v in ob.data.vertices if abs(v.co.x)>.255*height and v.co.z<.55*height]
+   ob.vertex_groups.new(name='protect').add(distal,.32,'REPLACE')
 # Reserve the exact panel cost before allocating the remaining triangles.
 # Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
 fixed=np.array([k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
