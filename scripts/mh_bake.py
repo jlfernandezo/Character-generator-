@@ -37,6 +37,16 @@ def shade(pack, pts, old):
     alpha *= 1 - smooth(3 * np.exp(-(((u - 32) / 18) ** 4) - (z / 8) ** 4))
     lip = np.exp(-((x / 29) ** 6) - ((z + 62) / 9) ** 6)
     if "photo" in pack:
+        # The photo and the neutral skin have different mouth widths. Avoid
+        # transferring either set of fixed dimples beside the lip corners.
+        jaw = (
+            smooth((u - 12) / 12)
+            * smooth((65 - u) / 18)
+            * smooth((-z - 24) / 21)
+            * smooth((z + 98) / 25)
+        )
+        neutral = base * (1 + 0.38 * (pigment - 1))
+        target += (neutral - target) * jaw[:, None]
         axis, down, origin = pack["axis"], pack["down"], pack["origin"]
         heights = (
             (np.array([pack["mouth"], pack["nose"]]) - origin) @ down / (axis @ axis)
@@ -50,7 +60,11 @@ def shade(pack, pts, old):
         # Feather the oblique cheeks before the frontal projection reaches hair.
         visibility *= smooth((55 - u) / 16)
         visibility *= 1 - np.exp(-(((u - 32) / 23) ** 6) - (z / 13) ** 4)
-        target += (rgba[:, :3] - target) * visibility[:, None] * 0.78
+        # Retain pores and colour variation while removing the broad bands of
+        # light and shade. Lighting of the cheek should follow the 3D surface.
+        detail = sample(pack["photo_detail"], *q.T) / 255
+        transfer = (rgba[:, :3] - target) * (1 - jaw[:, None]) + detail * jaw[:, None]
+        target += transfer * visibility[:, None] * 0.78
     return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)
 
 

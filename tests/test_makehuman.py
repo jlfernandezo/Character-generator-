@@ -201,3 +201,35 @@ class Portrait(unittest.TestCase):
         self.assertGreater(fixed[4, 2], 1500)
         away = ring + [0, 0, -120]
         np.testing.assert_array_equal(portrait.relax_cheeks(away, tris, 1700), away)
+
+    def test_mouth_shadows_are_not_projected_on_cheeks(self):
+        # A broad shadow on either side of a smile is lighting, not pigment.
+        pts = np.array([[-38, 0, -62], [38, 0, -62], [0, 0, 30]], float)
+        old = np.full((3, 3), 0.55)
+
+        def paint(value):
+            photo = (
+                Image.new("RGBA", (160, 180), (value, value, value, 255)),
+                np.array([80, 55]),
+                np.array([40, 0]),
+                np.array([0, 40]),
+                np.array([80, 102]),
+                np.array([80, 130]),
+                0.8,
+            )
+            with tempfile.TemporaryDirectory() as tmp:
+                mh_finish.prepare(Path(tmp), self.r, photo)
+                with np.load(Path(tmp) / "portrait.npz") as pack:
+                    return mh_bake.shade(pack, pts, old)
+
+        light, dark = paint(216), paint(135)
+        np.testing.assert_allclose(light[:2], dark[:2], atol=1e-5)
+
+    def test_skin_detail_retains_grain_without_mask_edges(self):
+        rgba = np.full((100, 120, 4), 190, np.uint8)
+        rgba[:, :, 3] = 255
+        rgba[:, :40] = 0
+        rgba[50, 70, :3] = 202
+        detail = mh_finish.skin_detail(Image.fromarray(rgba), np.array([48, 0]))
+        self.assertGreater(detail[50, 70, 0], 6)
+        self.assertEqual(np.max(abs(detail[:, :50])), 0)

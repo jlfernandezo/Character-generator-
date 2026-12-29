@@ -40,6 +40,24 @@ def smooth(x):
     return t * t * (3 - 2 * t)
 
 
+def skin_detail(image, axis):
+    """Separate fine variation from expression shadows at the scale of the face."""
+    from scipy.ndimage import gaussian_filter
+
+    rgba = np.asarray(image, dtype=np.float32) / 255
+    weight = rgba[..., 3]
+    radius = max(1.0, np.linalg.norm(axis) * 0.045)
+    norm = gaussian_filter(weight, radius)
+    detail = np.empty_like(rgba[..., :3])
+    for k in range(3):
+        channel = rgba[..., k]
+        local = gaussian_filter(channel * weight, radius) / np.maximum(norm, 1.0e-5)
+        detail[..., k] = np.clip(channel - local, -0.045, 0.045)
+    detail *= smooth((norm - 0.15) / 0.65)[..., None]
+    detail[weight == 0] = 0
+    return np.rint(255 * detail).astype(np.int8)
+
+
 def prepare(folder, recipe, photo):
     # NumPy only inside Blender. Store the masks in the temporary bake directory.
     data = dict(
@@ -53,6 +71,7 @@ def prepare(folder, recipe, photo):
         im, origin, axis, down, nose, mouth, strength = photo
         data.update(
             photo=np.asarray(im),
+            photo_detail=skin_detail(im, axis),
             origin=origin,
             axis=axis,
             down=down,
