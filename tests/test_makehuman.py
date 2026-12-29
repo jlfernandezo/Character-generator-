@@ -285,3 +285,23 @@ class Portrait(unittest.TestCase):
             for patch_uv in (top, bottom):
                 self.assertGreaterEqual(patch_uv[:, 1].min(), size - strip + 4)
                 self.assertLessEqual(patch_uv[:, 1].max(), size - 4)
+
+    def test_subpixel_skin_island_gets_colour_without_overwriting_samples(self):
+        uv = (
+            np.array(
+                [
+                    [2.01, 1.01],
+                    [2.28, 1.01],
+                    [2.01, 1.28],
+                    [6.1, 3.1],
+                    [6.9, 3.1],
+                    [6.8, 3.9],
+                ]
+            )
+            / 8
+        )
+        xyz = np.column_stack((uv, np.ones(len(uv))))
+        tris = np.arange(6).reshape(2, 3)
+        ids, p = mh_bake.missing_skin_samples(8, xyz, uv, tris, [3 * 8 + 6])
+        np.testing.assert_array_equal(ids, [1 * 8 + 2])
+        np.testing.assert_allclose(p[0], xyz[:3].mean(axis=0))

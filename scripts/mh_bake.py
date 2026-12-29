@@ -68,6 +68,14 @@ def shade(pack, pts, old):
     return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)
 
 
+def missing_skin_samples(size, xyz, uv, triangles, covered):
+    """Seed the nearest texel when a face island falls between pixel centres."""
+    xy = np.clip((uv[triangles].mean(axis=1) * size).astype(int), 0, size - 1)
+    ids, first = np.unique(xy[:, 1] * size + xy[:, 0], return_index=True)
+    missing = ~np.isin(ids, covered)
+    return ids[missing], xyz[triangles[first[missing]]].mean(axis=1)
+
+
 def finish(pack, size, objects, key, face, eyes, albedo, roughness):
     centers = eyes.reshape(2, -1, 3).mean(1)
     scale = 64 / np.linalg.norm(centers[0] - centers[1])
@@ -105,6 +113,21 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
         elif ob == face:
             pts = (p - centers.mean(0)) * scale
             albedo[ids, :3] = shade(pack, pts, albedo[ids, :3])
+            if size <= 1024:
+                extra, q = missing_skin_samples(size, xyz, uv, tris, ids)
+                # Only touch front skin around the nose and mouth, never lids or scalp.
+                local = (q - centers.mean(0)) * scale
+                keep = (
+                    (np.abs(local[:, 0]) < 36)
+                    & (local[:, 1] < 16)
+                    & (local[:, 2] < -20)
+                    & (local[:, 2] > -79)
+                )
+                extra = extra[keep]
+                if extra.size:
+                    base = np.broadcast_to(pack["skin"] / 255, (len(extra), 3))
+                    albedo[extra, :3] = shade(pack, local[keep], base)
+                    ids = np.concatenate((ids, extra))
             npc_skin.extend(size, ids, albedo)
         else:
             cloth = fabrics[
