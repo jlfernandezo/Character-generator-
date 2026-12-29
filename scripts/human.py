@@ -966,23 +966,29 @@ if recipe.get('scarf'):
  def reach(t,z0,z1):
   sel=(cloth[:,2]>z0)&(cloth[:,2]<z1)&(np.abs(np.angle(np.exp(1j*(ang-t))))<np.radians(14))
   return float(rad[sel].max()) if sel.any() else 7.5
- sides,steps=(6,28) if budget<30000 else (10,56)
+ sides,steps=(6,18) if budget<30000 else (10,56)
  t=polar(steps)
  # Overlapping turns of a flat knitted band, sagging a little at the front.
  for zc,lift,phase in [(146.6,0.,0.),(150.3,.55,1.3)]:
   r=np.array([reach(a,zc-3.,zc+3.) for a in t])
-  r=np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid')+1.05+lift
+  r=np.maximum(r,np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid'))+1.35+lift
   r=r+.22*sin(5*t+phase)+.15*sin(9*t-phase)
   ring=xyz(centre[0]+r*sin(t),centre[1]+r*cos(t),zc-.7*cos(t)+.25*sin(3*t+phase))
-  tube(knit,np.vstack((ring,ring[:2])),2.65+.25*sin(4*t+phase)[list(range(len(t)))+[0,1]],.85,n=sides,ref=[0,0,1],q=.6)
+  # A closed ring has no coincident end caps to cast black shadows.
+  a=polar(sides)[:,None]
+  radial=xyz(sin(t),cos(t),0)
+  band=ring+radial*(.96*powr(sin(a),.6))[...,None]
+  band[...,2]+=(2.65+.25*sin(4*t+phase))*powr(cos(a),.6)
+  grid(knit,np.concatenate((band,band[:1])),True,False,False)
  # Tail: down the chest just left of the centre, on the outermost layer.
  torso=[np.concatenate(v[0]) for (s_,k_),v in geo.meshes.items() if s_[:2] in ('05','06') and s_!='06 Bufanda' and v[0]]
  torso=np.concatenate(torso)
  zs=L(147,127,9 if budget<30000 else 15);tail=[]
  for z in zs:
-  x=-3.6-.06*(147-z)
-  near=torso[(abs(torso[:,2]-z)<1.6)&(abs(torso[:,0]-x)<1.8)]
-  y=(near[:,1].max() if len(near) else 12.)+1.0
+  # Route the free end on the other side of a cross-body strap.
+  x=3.6+.17*(147-z) if recipe.get('purse') else -3.6-.06*(147-z)
+  near=torso[(abs(torso[:,2]-z)<1.6)&(abs(torso[:,0]-x)<3.5)]
+  y=(near[:,1].max() if len(near) else 12.)+1.45
   tail.append([x,y,z])
  tail=A(tail);tail[0,1]=max(tail[0,1],centre[1]+reach(np.arctan2(tail[0,0],tail[0,1]),144,150)+1.2)
  line(knit,tail,[2.6,2.4,2.5,2.7],.55,n=sides,h=len(tail)*2,ref=[1,0,0],q=.6)

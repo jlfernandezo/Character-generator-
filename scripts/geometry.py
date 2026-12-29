@@ -31,7 +31,7 @@ def grid(k,p,wrap=True,cap=False,flip=False,thin=True,drop=None,*,resample=True)
   rate=max(.26,min(1,(budget/530000)**.39)) if budget<1000000 else 1
   na,nb=(max(5,round(a*rate)),max(5,round(b*rate))) if budget<1000000 and (a>15 or b>13) else (a,b)
   FACE.setdefault('equivalent',{})[sec+'|'+k]=2*(na-1)*(nb if wrap else nb-1)
- elif resample and not sec.startswith('ACC/') and budget<1000000 and a>=7 and b>=6 and sec!='10 Antebrazos':
+ elif resample and not sec.startswith('ACC/') and budget<1000000 and a>=7 and b>=6 and sec not in ('10 Antebrazos', '06 Bufanda'):
   rate=max(.26,min(1,(budget/530000)**.39))
   if a>15 or b>13:
    ia=np.linspace(0,a-1,max(5,round(a*rate))).round().astype(int)

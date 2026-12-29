@@ -144,6 +144,7 @@ if cap<32000:
   if s.startswith('04') and k=='Piel':priorities[i]=1.6
   if s.startswith('10') and k=='Piel':priorities[i]=.21
   if s.startswith('06') and k=='Sarga verde petróleo':priorities[i]=2.1
+  if s=='06 Bufanda' and npc:priorities[i]=6.0
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
