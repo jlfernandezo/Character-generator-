@@ -210,6 +210,10 @@ if portrait_eye:
  x=2.59*t
  z=-6.64+.24*t**2+.045*g(t/.2)-.055*g((abs(t)-.53)/.37)+.038*t
 for up in [1,-1]:
+ if recipe.get('makehuman'):
+  import mh_mouth
+  grid(lip if up==1 else rose,mh_mouth.surface(front,up==1),False,False,up>0,resample=False)
+  continue
  dz=(1-t**2)*(.52+.21*g((abs(t)-.23)/.17) if up==1 else .78)
  zz=z+up*dz*f
  yy=front(x,zz)+(.27*(1-f)+.24*sin(pi*f))*(1-t**2)-.015
@@ -218,6 +222,9 @@ for up in [1,-1]:
 if basic:
  # Two thin lip edges instead of one tube across the seam: each follows its own lip when the jaw opens.
  for up in (1,-1):tube(ink,on(.94*x,fc.seam(.94*t)+up*.03,.2*(1-t*t))[0],[.01,.02,.022,.018,.006],n=6)
+elif recipe.get('makehuman'):
+ # Both surfaces touch. Their shared shadow is baked directly into the atlas.
+ pass
 elif portrait_eye:tube(ink,on(x,z,.181*(1-t*t))[0],[.007,.022,.027,.021,.006],n=6)
 else:tube(ink,on(x,z,.288*(1-t*t))[0],[.014,.038,.046,.034,.01],n=8)
 if basic:

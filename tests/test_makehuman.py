@@ -233,3 +233,39 @@ class Portrait(unittest.TestCase):
         detail = mh_finish.skin_detail(Image.fromarray(rgba), np.array([48, 0]))
         self.assertGreater(detail[50, 70, 0], 6)
         self.assertEqual(np.max(abs(detail[:, :50])), 0)
+
+    def test_closed_lip_grid_is_shared_after_morphs(self):
+        import mh_mouth
+
+        for sex, smile in [("female", 1.0), ("male", 0.0)]:
+            recipe = dict(
+                self.r,
+                sex=sex,
+                smile=smile,
+                upper_lip=1.07,
+                lower_lip=0.93,
+                corner_height=1.04,
+            )
+            with patch.dict(os.environ, SMS2_CLOSE_PREVIEW="1"):
+                lips = {
+                    k: v.reshape(len(mh_mouth.ROWS), mh_mouth.COLUMNS, 3)
+                    for s, k, v, _ in geometry.surfaces(recipe, 14000)
+                    if s == "01 Rostro" and k in ("Labio", "Bermellón")
+                }
+            top, low = lips["Labio"], lips["Bermellón"]
+            np.testing.assert_allclose(top[0], low[0], atol=1.0e-7)
+            self.assertTrue((top[-1, :, 2] > low[-1, :, 2]).all())
+            self.assertGreater(np.diff(top[0, :, 0]).min(), 0.0)
+
+    def test_lip_contact_is_soft_and_tinted(self):
+        import mh_mouth
+
+        f = np.array([0.0, 0.25, 0.5, 1.0])
+        skin = np.array([0.63, 0.45, 0.37])
+        for upper in [True, False]:
+            color = mh_mouth.pigment(np.zeros_like(f), f, skin, upper)
+            self.assertTrue(np.all(color[0] < color[1]))
+            self.assertLess(
+                np.linalg.norm(color[-1] - skin), np.linalg.norm(color[2] - skin)
+            )
+            self.assertTrue(np.all((color >= 0) & (color <= 1)))

@@ -113,6 +113,15 @@ def predict(recipe):
     p = probes()
     d = face.field('eyeBlinkLeft',p[[2,4]],'Piel',recipe['lid_crease'])
     points = np.vstack((p,p[[2,4]]+d))+face.D
+    if recipe.get('makehuman'):
+        import mh_mouth
+        from mh_finish import sculpt
+        # Fit the same closed mouth as the export, including any smile.
+        points[6:9] = face.D + np.array([
+            [0.,9.,mh_mouth.NOSE_BASE],
+            [mh_mouth.HALF_WIDTH,8.,mh_mouth.seam(1.)],
+            [0.,9.,mh_mouth.seam(0.)]])
+        points=sculpt(points,recipe.get('smile',0.))
     q = head_chain('01 Rostro',points,recipe)
     q[[2,4]] += .97*recipe['lid_rest']*(q[-2:]-q[[2,4]])
     # Orthographic projection, averaged across symmetric features.
@@ -150,7 +159,12 @@ def fit(recipe, cfg, locked=(), *, guard_blink=False):
     keys = [k for k in keys if k not in locked]
     tolerance = np.array([.015,.012,.02,.02,.025,.025])
     def error(c):
-        return ((predict(c)-target)/tolerance)[active]
+        delta=predict(c)-target
+        residual=(delta/tolerance)[active]
+        if c.get('makehuman') and not expressive:
+            # Match the nose-to-mouth interval as well as both absolute levels.
+            residual=np.r_[residual,(delta[5]-delta[3])/.016]
+        return residual
     updated = recipe.copy()
     if keys:
         x0 = np.array([recipe[k] for k in keys])

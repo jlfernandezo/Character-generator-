@@ -172,7 +172,7 @@ if preview:
    ob.vertex_groups.new(name='protect').add(distal,.32,'REPLACE')
 # Reserve the exact panel cost before allocating the remaining triangles.
 # Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
-fixed=np.array([(static_eyes and k=='Avellana') or k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
+fixed=np.array([(recipe.get('makehuman') and s=='01 Rostro' and k in ('Labio','Bermellón')) or (static_eyes and k=='Avellana') or k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
                 for _,s,k in parts])
 for i,(ob,s,k) in enumerate(parts):
  if face and s=='01 Rostro' and k=='Piel' and face.get('lid_edges'):

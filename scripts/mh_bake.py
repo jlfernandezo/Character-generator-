@@ -71,10 +71,13 @@ def shade(pack, pts, old):
 def finish(pack, size, objects, key, face, eyes, albedo, roughness):
     centers = eyes.reshape(2, -1, 3).mean(1)
     scale = 64 / np.linalg.norm(centers[0] - centers[1])
+    import mh_mouth
+
     fabrics = {k: pack[k] for k in ("cargo", "knit", "wool")}
     for ob in objects:
         material = key(ob)[1]
-        if ob != face and not is_fabric(material):
+        lip = material in ("Labio", "Bermellón")
+        if ob != face and not lip and not is_fabric(material):
             continue
         mesh = ob.data
         mesh.calc_loop_triangles()
@@ -82,10 +85,24 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
         xyz = coords[[loop.vertex_index for loop in mesh.loops]]
         uv = np.array([entry.uv[:] for entry in mesh.uv_layers["NPC"].data])
         tris = np.array([tuple(t.loops) for t in mesh.loop_triangles])
+        if lip:
+            # Use the original grid parameters, independent of the chart packing,
+            # jaw proportions, turn of the smile or skin colour.
+            t, f = mh_mouth.parameters()
+            if len(coords) != t.size:
+                raise ValueError("Malla de labios reducida antes del horneado")
+            params = np.column_stack((t.ravel(), f.ravel()))
+            xyz = params[[loop.vertex_index for loop in mesh.loops]]
         ids, p = npc_skin.samples(size, xyz, uv, tris)
         if not len(ids):
             continue
-        if ob == face:
+        if lip:
+            albedo[ids, :3] = mh_mouth.pigment(
+                *p.T, pack["skin"] / 255, material == "Labio"
+            )
+            roughness[ids] = 0.52 + 0.10 * p[:, 1]
+            npc_skin.extend(size, ids, albedo, roughness)
+        elif ob == face:
             pts = (p - centers.mean(0)) * scale
             albedo[ids, :3] = shade(pack, pts, albedo[ids, :3])
             npc_skin.extend(size, ids, albedo)

@@ -28,3 +28,9 @@ Revisa la misma exportación de frente, en tres cuartos y a 90° con una cámara
 Para aislar el efecto de la expresión conserva la receta y las fotos y compara `--smile 0` y `--smile 1`. Las pruebas de `test_makehuman.py` comprueban la continuidad del perfil nasal, la orientación de los orificios y el orden de los puntos de la mejilla en la sonrisa máxima.
 
 Si aparecen manchas junto a las comisuras, compara el material iluminado con el color base sin iluminación y con una copia de la malla en gris. Si la marca aparece solo al activar el color, revisa la proyección de piel. En las mejillas próximas a la boca, el generador separa las variaciones finas del color de las sombras de la expresión. El radio del filtro depende de la distancia entre los ojos. Los píxeles excluidos por la máscara no contribuyen al promedio local.
+
+### Labios y distancia a la nariz
+
+Con `--makehuman` los dos labios comparten una curva de cierre. Cada superficie conserva cinco filas de 19 puntos durante la reducción. Las dos juntas ocupan 288 triángulos dentro del límite total. El color depende de la piel de la receta y la sombra de contacto se hornea en el mismo atlas corporal. El surco entre la nariz y el labio superior forma parte de la piel.
+
+El ajuste frontal usa la curva de cierre y la sonrisa de la receta para estimar la distancia de la base nasal a la boca en unidades de distancia entre los ojos. En multivista se mide sobre los puntos combinados. Es una estimación con límites para cada control. Cuando se activa la protección por expresión se conserva la posición de boca de la receta. Para fijar posiciones explícitas usa `--mouth-height` y `--nose-height`. Sin fotos también se generan las dos superficies y la sombra de contacto.

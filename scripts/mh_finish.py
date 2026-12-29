@@ -126,7 +126,11 @@ def facial_surface(x, h, original):
     surface += nose_mask * (nose - surface)
     # Blend out the lip relief already provided by separate lip surfaces.
     weight *= 1 - 0.94 * np.exp(-((x / 3.25) ** 4) - ((h + 6.55) / 1.35) ** 2)
-    return original + weight * (surface - original)
+    # Pair of soft ridges above the upper lip, fading out at both ends.
+    groove = np.exp(-(((h + 5.36) / 0.56) ** 2))
+    ridge = np.exp(-(((u - 0.48) / 0.24) ** 2))
+    philtrum = groove * (0.070 * ridge - 0.044 * np.exp(-((x / 0.32) ** 2)))
+    return original + weight * (surface - original) + philtrum
 
 
 def sculpt(points, smile):
@@ -148,7 +152,7 @@ def sculpt(points, smile):
     points[:, 0] += smile * x * 0.128 * lips
     points[:, 1] += smile * (0.13 * cheeks - 0.085 * lips)
     points[:, 2] -= 0.32 * side * np.exp(-((x / 2.1) ** 4) - ((h + 3.82) / 1.87) ** 2)
-    points[:, 2] += smile * (0.40 * lips * (u / 2.55) ** 2 + 0.14 * cheeks)
+    points[:, 2] += smile * (0.49 * lips * (u / 2.55) ** 2 + 0.14 * cheeks)
     return points
 
 
