@@ -55,13 +55,15 @@ def visor_sheet(lo,hi,cloud,back,medium):
             faces.append([a,b,c,d] if back>0 else [d,c,b,a])
     return vertices,faces,np.array(uv)
 
-def sheet(area,lo,hi,cloud,back,medium,recipe):
+def sheet(area,lo,hi,cloud,back,medium,recipe,coat=None):
     # Each patch is an open UV surface, without sides, hardware or interior.
     # Fit bands around the support to avoid floating transparent rectangles.
     if area=='visor':return visor_sheet(lo,hi,cloud,back,medium)
     nx,ny=1,1
     if area=='crown':nx,ny=(5,4) if medium else (5,3)
     if area in ('sling','return','chain') or area.startswith(('strap','yoke','neck')):ny=7 if medium else 4
+    if area == 'return' and coat is not None:
+        ny = 18
     # Warp low-detail supports by the same displacement as the corresponding
     # high-detail accessory at that height. The projection already handles X/Z.
     from anatomy import spine_offset
@@ -104,6 +106,13 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
                         depth+=12*(recipe['chest_depth']-1)*np.exp(-((z-132)/10)**2)
                         depth+=12*(recipe['abdomen']-1)*np.exp(-((z-107)/12)**2)
                         depth+=16*(recipe['adiposity']-1)*np.exp(-((z-112)/25)**2)
+                if area == 'return' and coat is not None:
+                    # The visible diagonal occupies only a sliver of each alpha row.
+                    # Fit that sliver against the already morphed back and shoulder.
+                    centre = np.median(row[:,0])
+                    near = coat[(abs(coat[:,0]-centre)<3.2) & (abs(coat[:,2]-z)<3.2)]
+                    if len(near) and z > 106:
+                        depth = min(depth, near[:,1].min() - .85)
             vertices.append([x,depth,z]);uv.append([u,v])
             if i and j:
                 t=j*(nx+1)+i
@@ -162,6 +171,8 @@ def make_atlas(data,mats,mode,destination,recipe):
         # La cámara queda en 3D en todos los niveles (como los lentes): se ve de perfil y viaja al ojo en Tomar_foto.
         if section.startswith('ACC/') and not section.startswith('ACC/camera/'):groups[section].append(entry[1:])
         else:result.append(entry)
+    panels = [np.asarray(v) for s,k,v,_ in result if s == '06 Abrigo' and k == 'Sarga verde petróleo']
+    coat = np.concatenate(panels) if panels else None
     medium=mode=='medium'
     tile=512 if medium else 256
     slots=sum(2 if s.endswith(('/crown','/visor')) else 1 for s in groups)
@@ -181,7 +192,7 @@ def make_atlas(data,mats,mode,destination,recipe):
                 image,verts,faces,uv=watch_patch(parts,mats,recipe,medium,2*tile)
             else:
                 image,lo,hi,cloud=project(parts,mats,back,2*tile,2 if area=='visor' else 1)
-                verts,faces,uv=sheet(area,lo,hi,cloud,back,medium,recipe)
+                verts,faces,uv=sheet(area,lo,hi,cloud,back,medium,recipe,coat)
             if area=='visor':
                 # La lámina sigue el contorno: sin huecos transparentes en sus bordes al reducir la imagen.
                 pixels=np.asarray(image).copy()
