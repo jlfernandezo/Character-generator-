@@ -120,5 +120,5 @@ def head_size(points, recipe):
 
 
 def design_height(recipe):
-    crown = {'swept':180.75, 'ponytail':179.88, 'short':179.88, 'bob':179.88, 'bald':178.65}[recipe['cut']]
+    crown = {'swept':180.75, 'ponytail':179.88, 'short':179.88, 'bob':179.88, 'waves':180.75, 'bald':178.65}[recipe['cut']]
     return 159+(crown-159)*recipe.get('head_scale',1.)

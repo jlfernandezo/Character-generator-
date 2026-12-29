@@ -6,6 +6,8 @@ Generador de hombres y mujeres animables para Blender y Godot. Parte de una rece
 
 ## NPC para juegos
 
+Para SMS2 puedes combinar [el ajuste multivista y el acabado MakeHuman](references/makehuman.md) en una sola exportación con `--makehuman`.
+
 ![Nivel de 10.000 triángulos antes y después del horneado NPC](examples/NPC/Comparacion.jpg)
 
 Con `--npc` cada nivel entrega además `<nombre>-<límite>-npc.glb`. Une el cuerpo, la ropa, los ojos y el pelo en una malla con un material y tres texturas. Incluye color, normales y un mapa ORM con oclusión en R y rugosidad en G. El pelo con transparencia y el atlas de accesorios quedan como recortes con `alphaMode` `MASK`. Así el NPC usa de dos a tres llamadas de dibujo en lugar de unas cuarenta. Conserva el esqueleto, los pesos, los clips, los morfos faciales y los límites articulares del nivel.
@@ -263,6 +265,7 @@ Para transferir detalles de piel desde un retrato frontal autorizado, usar `--sk
 Con foto, `--photo-pbr` controla el aporte estimado al relieve y a la rugosidad. El valor predeterminado es 0.8. Usar 0 para comparar con el mismo pigmento y solo el relieve procedural.
 
 Para aproximar las proporciones faciales, usar `--fit-face referencia.json --finish natural` con el JSON completo del detector. Funciona con o sin `--face-rig basic`: sin rig se mide con el modelo de párpados del rig y la receta queda sin él, como piden `--npc` y `--rig sms2`. El ajuste de geometría y la transferencia de pigmento se pueden aplicar por separado.
+Para ajustar automáticamente de dos a doce fotos sin medir giros, usar `detect_face.py frente.jpg --more izquierda.jpg derecha.jpg --out referencia.json` y después `--fit-face referencia.json`. Ver la [guía multivista](references/foto.md#ajustar-la-cara-con-varias-fotos-sin-medir-los-ángulos).
 Con una o dos tomas adicionales de la misma persona, añadir `--fit-views` con los JSON oblicuos y sus giros conocidos. Consultar [calibración multivista](references/foto.md). No inventar perfiles a partir de una sola foto.
 
 El acabado natural comparte tres mapas entre el rostro y los labios. El mapa de color añade pigmentación irregular, pecas tenues, pliegues bajo los ojos y estrías en los labios. La semilla fija la distribución de las marcas. Cada nivel usa una copia de la misma imagen a 256, 512 o 1.024 px según los umbrales del pelo. En el motor hay que multiplicar la textura de color por `COLOR_0`, que contiene el tono de piel de la receta. El coste adicional es una textura por personaje, sin materiales nuevos.

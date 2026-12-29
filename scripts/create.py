@@ -46,7 +46,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -62,6 +62,13 @@ def recipe(args):
   c['outer']='none'
  for key in DEFAULT:
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
+ for key in ('makehuman','smile'):
+  if getattr(args,key,None) is not None:c[key]=getattr(args,key)
+ if type(c.get('makehuman',False))!=bool or type(c.get('smile',0)) not in (int,float) or not 0<=c.get('smile',0)<=1:
+  raise ValueError('Revisa --makehuman y --smile (0 a 1)')
+ if (c['cut']=='waves' or c.get('smile')) and not c.get('makehuman'):
+  raise ValueError('waves y --smile requieren --makehuman')
+ if c['cut']=='waves' and c['cap']:raise ValueError('Usa waves sin gorra')
  if not re.fullmatch(r'[\w-]{1,48}',c['name']):raise ValueError('Nombre de 1 a 48 letras, números, _ o -')
  for key in ('skin','hair','eyes','shirt','tee','pants','glasses_color','headphones_color','mask_color','scarf_color','vest_color','backpack_color','purse_color','bag_color','cap_color'):
   c[key]=c[key].lstrip('#').lower()
@@ -103,7 +110,7 @@ def recipe(args):
  if c['finish'] not in ('classic','natural'):raise ValueError('Acabado inválido')
  if c['face_rig'] not in FACE_RIGS:raise ValueError('face_rig debe ser uno de '+', '.join(FACE_RIGS))
  if c['sex'] not in ('female','male') or c['detail'] not in LEVELS:raise ValueError('Revisar sex o detail')
- if type(c['seed'])!=int or c['cut'] not in ['swept','short','bald','ponytail','bob'] or any(type(c[k])!=bool for k in ('beard',*ITEMS)):raise ValueError('Revisar seed, cut, beard y accesorios')
+ if type(c['seed'])!=int or c['cut'] not in ['swept','short','bald','ponytail','bob','waves'] or any(type(c[k])!=bool for k in ('beard',*ITEMS)):raise ValueError('Revisar seed, cut, beard y accesorios')
  import npc
  least=npc.MIN_TRIANGLES if getattr(args,'npc',False) else npc.REGULAR_MIN
  if not isinstance(c['triangles'],list) or not c['triangles'] or any(type(n)!=int or n<least for n in c['triangles']):
@@ -144,6 +151,8 @@ def main():
   else:ap.add_argument('--'+key,type=type(value))
  ap.add_argument('--calibrate-views',type=Path,nargs='+',help='JSON de control frontal y oblicuos en el mismo orden')
  ap.add_argument('--fit-views',type=Path,nargs='+',help='Una o dos referencias oblicuas con --fit-face')
+ ap.add_argument('--makehuman',action=argparse.BooleanOptionalAction,default=None,help='Acabado MakeHuman para NPC SMS2 de 14000 triángulos')
+ ap.add_argument('--smile',type=float,help='Sonrisa en reposo del retrato MakeHuman (0 a 1)')
  ap.add_argument('--fit-face',type=Path,help='Ajustar proporciones desde el JSON de detect_face.py')
  ap.add_argument('--photo-pbr',type=float,help='Intensidad de relieve y rugosidad de la foto (0–1, por defecto 0.8)')
  ap.add_argument('--skin-photo',type=Path,help='JSON local con fotografía frontal y puntos de la cara')
@@ -180,7 +189,12 @@ def main():
    locked={key for key in CONTROLS if getattr(args,key,None) is not None}|({'face_shape'} if args.face_shape else set())
    front=json.loads(args.fit_face.read_text(encoding='utf8'))
    if isinstance(front,dict) and front.get('yaw',0):raise ValueError('--fit-face requiere una vista frontal')
-   c,fit_report=fit(c,front,locked)
+   if isinstance(front,dict) and 'scan' in front:
+    if args.fit_views:raise ValueError('No mezcles --more con --fit-views')
+    from face_scan import apply_scan
+    c,fit_report=apply_scan(c,front,locked)
+   else:
+    c,fit_report=fit(c,front,locked)
    if args.fit_views:
     import multiview
     refs=[json.loads(path.read_text(encoding='utf8')) for path in args.fit_views]
@@ -207,6 +221,14 @@ def main():
  if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')
  if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
  rig=None if args.rig=='generador' else args.rig
+ # Only the SMS2 NPC prototype uses fixed eye panels, never a morphable avatar.
+ if rig!='sms2' or args.avatar_kit or c['triangles']!=[14000] or c['finish']!='natural':
+  os.environ.pop('SMS2_CLOSE_PREVIEW',None)
+  if c.get('makehuman'):ap.error('--makehuman requiere --npc --rig sms2 --finish natural --triangles 14000 sin --avatar-kit')
+ elif c.get('makehuman'):
+  import mh_finish
+  if not mh_finish.installed():ap.error('Faltan muestras de MakeHuman. Ejecuta python3 -B scripts/setup_makehuman.py --download')
+  os.environ['SMS2_CLOSE_PREVIEW']='1'
  if rig and c['face_rig']!='none':ap.error('--rig sms2 usa los 53 huesos del cuerpo: quitar --face-rig basic')
  if args.avatar_kit and rig!='sms2':ap.error('--avatar-kit requiere --npc --rig sms2')
  if c.get('phone_action') in ('read','browse'):args.demo=True
@@ -275,6 +297,7 @@ def main():
     from mobile_motion import check_export
     report['clips']=check_export(tmp/(stem+'.glb'),report['smartphone'])
    if addon:report['nedo']=json.loads((tmp/'drape.json').read_text())
+   if c.get('makehuman'):report['makehuman']=True
    if fit_report:report['face_fit']=fit_report
    if source:
     report['skin_photo']=True
@@ -297,7 +320,7 @@ def main():
      report['avatar_kit']=avatar_kit.write_json(kits[stem],c,skeleton,npc.rig_preset(rig),tmp/(stem+'-kit.json'),json.loads((tmp/'kit-export.json').read_text()))
    results.append(report)
    print(stem,report['triangles'],'triángulos',len(report['hierarchy']),'huesos',flush=True)
-   if args.npc:print(stem+'-npc',report['npc']['triangles'],'triángulos',report['npc']['draw_calls'],'materiales',flush=True)
+   if args.npc:print(stem+'-npc',report['npc']['triangles'],'triángulos',len(report['npc']['materials']),'materiales',report['npc']['draw_calls'],'llamadas de dibujo',flush=True)
   (tmp/(name+'-control.json')).write_text(json.dumps(results,indent=2,ensure_ascii=False))
   for p in tmp.glob(name+'-*'):p.rename(out/p.name)
 if __name__=='__main__':main()

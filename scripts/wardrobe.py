@@ -62,6 +62,9 @@ def make(recipe):
         group('cap','Head','visor')
         u=L(-1,1,39)[None,:];v=L(0,1,9)[:,None]
         visor=xyz(-1+u*8.12,7.4+5*(1-u*u)+v*(2.1+5.6*(1-u*u)**.59),171.91-2.9*u*u-2.2*v)
+        if recipe.get('makehuman'):
+            edge=np.interp(abs(u),L(0,1,7),[2.291,2.270,2.221,2.163,2.079,1.919,1.704])
+            visor[:,:,1]=(1-v)*(12.4-5*u*u)+v*(12+(edge-1.66)*11)
         for dz,k,flip in [(0,hat_main,False),(-.39,hat_ink,True)]:
             grid(k,visor+[0,0,dz],False,False,flip)
         tube(hat_trim,visor[-1]-[0,0,.18],.23,n=9)

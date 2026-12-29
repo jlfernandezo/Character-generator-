@@ -1,0 +1,94 @@
+"""MakeHuman material pass on the existing UV islands. Blender + NumPy."""
+
+import numpy as np
+import npc_skin
+from textile_finish import is_fabric
+
+
+def smooth(x):
+    u = np.clip(x, 0, 1)
+    return u * u * (3 - 2 * u)
+
+
+def sample(img, x, y):
+    h, w = img.shape[:2]
+    return img[np.clip(y, 0, h - 1).astype(int), np.clip(x, 0, w - 1).astype(int)]
+
+
+def shade(pack, pts, old):
+    x, y, z = pts.T
+    u = abs(x)
+    # Registration of the MakeHuman face crop in millimetres around the eyes.
+    row = np.interp(
+        z,
+        [-120, -94, -70, -62, -55, -39, -31, 0, 20, 100],
+        [1319, 1195, 1086, 1013, 953, 862, 829, 612, 492, 0],
+    )
+    col = 500 - x * (5.94 + 0.57 * np.exp(-(((z + 62) / 14) ** 2)))
+    pigment = sample(pack["tone"], col * 0.55, row * 0.55) / 128
+    base = pack["skin"] / 255
+    target = base * np.clip(1 + 1.18 * (pigment - 1), 0.38, 1.29)
+    alpha = (
+        smooth((69 - u) / 17)
+        * smooth((z + 101) / 22)
+        * smooth((80 - z) / 31)
+        * smooth((44 - y) / 29)
+    )
+    alpha *= 1 - smooth(3 * np.exp(-(((u - 32) / 18) ** 4) - (z / 8) ** 4))
+    lip = np.exp(-((x / 29) ** 6) - ((z + 62) / 9) ** 6)
+    if "photo" in pack:
+        axis, down, origin = pack["axis"], pack["down"], pack["origin"]
+        heights = (
+            (np.array([pack["mouth"], pack["nose"]]) - origin) @ down / (axis @ axis)
+        )
+        h = np.interp(
+            z, [-110, -62, -39, 0, 80], [heights[0] + 1.42, *heights, 0, -2.4]
+        )
+        q = origin + x[:, None] * axis / 32 + h[:, None] * down
+        rgba = sample(pack["photo"], *q.T) / 255
+        visibility = rgba[:, 3] * float(pack["strength"]) * smooth((22 - z) / 13)
+        visibility *= 1 - np.exp(-(((u - 32) / 23) ** 6) - (z / 13) ** 4)
+        target += (rgba[:, :3] - target) * visibility[:, None] * 0.78
+    return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)
+
+
+def finish(pack, size, objects, key, face, eyes, albedo, roughness):
+    centers = eyes.reshape(2, -1, 3).mean(1)
+    scale = 64 / np.linalg.norm(centers[0] - centers[1])
+    fabrics = {k: pack[k] for k in ("cargo", "knit", "wool")}
+    for ob in objects:
+        material = key(ob)[1]
+        if ob != face and not is_fabric(material):
+            continue
+        mesh = ob.data
+        mesh.calc_loop_triangles()
+        coords = np.array([ob.matrix_world @ v.co for v in mesh.vertices])
+        xyz = coords[[loop.vertex_index for loop in mesh.loops]]
+        uv = np.array([entry.uv[:] for entry in mesh.uv_layers["NPC"].data])
+        tris = np.array([tuple(t.loops) for t in mesh.loop_triangles])
+        ids, p = npc_skin.samples(size, xyz, uv, tris)
+        if not len(ids):
+            continue
+        if ob == face:
+            pts = (p - centers.mean(0)) * scale
+            albedo[ids, :3] = shade(pack, pts, albedo[ids, :3])
+            npc_skin.extend(size, ids, albedo)
+        else:
+            cloth = fabrics[
+                (
+                    "cargo"
+                    if material == "Chino"
+                    else "knit" if material in ("Algodón", "Bufanda") else "wool"
+                )
+            ]
+            x, y, z = p.T
+            grain = sample(
+                cloth,
+                abs((x * 1750 + y * 950) % 478 - 239),
+                abs((z * 1750 + y * 320) % 478 - 239),
+            )
+            grain = (grain - 128) / 40
+            albedo[ids, :3] = np.clip(
+                albedo[ids, :3] * (1 + 0.083 * grain[:, None]), 0, 1
+            )
+            roughness[ids] = np.clip(0.86 + 0.035 * grain, 0.78, 0.98)

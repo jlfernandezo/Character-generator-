@@ -31,7 +31,7 @@ def grid(k,p,wrap=True,cap=False,flip=False,thin=True,drop=None,*,resample=True)
   rate=max(.26,min(1,(budget/530000)**.39)) if budget<1000000 else 1
   na,nb=(max(5,round(a*rate)),max(5,round(b*rate))) if budget<1000000 and (a>15 or b>13) else (a,b)
   FACE.setdefault('equivalent',{})[sec+'|'+k]=2*(na-1)*(nb if wrap else nb-1)
- elif resample and not sec.startswith('ACC/') and budget<1000000 and a>=7 and b>=6 and sec!='10 Antebrazos':
+ elif resample and not sec.startswith('ACC/') and budget<1000000 and a>=7 and b>=6 and sec not in ('10 Antebrazos', '06 Bufanda'):
   rate=max(.26,min(1,(budget/530000)**.39))
   if a>15 or b>13:
    ia=np.linspace(0,a-1,max(5,round(a*rate))).round().astype(int)
@@ -132,7 +132,14 @@ def surfaces(config,limit):
   if s.startswith('03') and recipe['cut']=='bald':continue
   if s.startswith('11') and not recipe['watch']:continue
   v=np.concatenate(vs)
+  if s=='07 Continuo':
+   # Weld before reduction, so neither leg can open a crack at the crotch.
+   v,indices=np.unique(v.round(6),axis=0,return_inverse=True)
+   fs=[indices.reshape(-1)[faces] for faces in fs]
   if s[:2] in ('01','02','03','12'):
+   if s[:2] in ('01','02') and recipe.get('makehuman'):
+    from mh_finish import sculpt
+    v=sculpt(v,recipe.get('smile',0.))
    src=v;v=head_pre(s,v,recipe)
   if s.startswith('ACC/jewelry/Head/ear'):
    v+=ear_offset(int(s.split('ear')[-1]),recipe)
@@ -155,6 +162,9 @@ def build(config,limit,destination,source=None,photo_pbr=.8):
   from atlas import make_atlas
   data,uv=make_atlas(data,mats,mode,Path(destination).with_name('atlas.png'),config)
  groom.save(recipe,limit,Path(destination).parent)
+ if recipe.get('makehuman') and limit==14000:
+  from mh_finish import prepare
+  prepare(Path(destination).parent,recipe,source)
  if recipe.get('finish')=='natural':
   import dermis
   dermis.bake(Path(destination).parent,recipe['seed'],limit)

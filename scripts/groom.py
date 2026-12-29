@@ -8,13 +8,16 @@ TILES = {'beard': (0, 0, .72, .54), 'moustache': (.72, 0, 1, .27),
          'brow': (.72, .27, 1, .405), 'brow2': (.72, .405, 1, .54),
          'lock': (0, .54, .33, 1), 'wisp': (.33, .54, .66, 1), 'edge': (.66, .54, 1, 1)}
 UV = {}
+LASH = (.72, .17, 1, .27)
 
 
 def card(name, points, tile, flip=False, mirror=False):
     import geometry as geo
     rows, cols = points.shape[:2]
     geo.grid(name, points, False, False, flip, resample=False)
-    x0, y0, x1, y1 = TILES[tile]
+    x0, y0, x1, y1 = LASH if tile=='lash' else TILES[tile]
+    if tile=='moustache' and geo.recipe.get('makehuman'):
+        y1=.17
     x = np.linspace(x0+.004, x1-.004, cols)
     y = np.linspace(1-y0-.004, 1-y1+.004, rows)
     uv = np.stack(np.meshgrid(x[::-1] if mirror else x, y), -1)
@@ -93,7 +96,11 @@ def save(recipe, budget, folder):
     if not UV:
         (folder/'vello.json').unlink(missing_ok=True)
         return
-    paint(recipe, budget, folder/'vello.png')
+    if recipe.get('makehuman'):
+        from mh_finish import fibers
+        fibers(recipe, dict(TILES, lash=LASH, moustache=(.72,0,1,.17)), folder/'vello.png')
+    else:
+        paint(recipe, budget, folder/'vello.png')
     (folder/'vello.json').write_text(json.dumps(UV, separators=(',', ':')))
 
 

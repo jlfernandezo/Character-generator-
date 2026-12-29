@@ -55,13 +55,36 @@ def visor_sheet(lo,hi,cloud,back,medium):
             faces.append([a,b,c,d] if back>0 else [d,c,b,a])
     return vertices,faces,np.array(uv)
 
-def sheet(area,lo,hi,cloud,back,medium,recipe):
+def fitted_visor(rim, back):
+    """Share the five front crown anchors, including their actual scaled height."""
+    vertices,faces,uv=[],[],[]
+    span=rim[-1,0]-rim[0,0]
+    for i,(x,y,z) in enumerate(rim):
+        u=(x-rim[0,0])/span
+        t=abs(2*u-1)
+        # Sample the curved cap outline. Both layers meet along the leading edge.
+        length=np.interp(t,[0,.57,1],[.33,.31,.19])*span
+        vertices.extend([[x,y,z],[x,y+length,z-span*(.046+.082*t*t)]])
+        uv.extend([[u,0],[u,1]])
+        if i:
+            a=2*i
+            quad=[a-2,a,a+1,a-1]
+            faces.append(quad if back>0 else quad[::-1])
+    if back<0:
+        for i in range(1,len(vertices),2):
+            vertices[i][2]-=.012*span
+    return vertices,faces,np.asarray(uv)
+
+def sheet(area,lo,hi,cloud,back,medium,recipe,coat=None):
     # Each patch is an open UV surface, without sides, hardware or interior.
     # Fit bands around the support to avoid floating transparent rectangles.
     if area=='visor':return visor_sheet(lo,hi,cloud,back,medium)
     nx,ny=1,1
-    if area=='crown':nx,ny=(5,4) if medium else (5,3)
+    if area=='crown':
+        nx,ny=(6,4) if recipe.get('makehuman') else (5,4) if medium else (5,3)
     if area in ('sling','return','chain') or area.startswith(('strap','yoke','neck')):ny=7 if medium else 4
+    if area == 'return' and coat is not None:
+        ny = 18
     # Warp low-detail supports by the same displacement as the corresponding
     # high-detail accessory at that height. The projection already handles X/Z.
     from anatomy import spine_offset
@@ -84,6 +107,12 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
                 depth=1.5+.1*size+back*13.12*size*radius*np.sqrt(max(.0,1-v**3))
                 if v==1:depth=1.5+.1*size
                 x=(lo[0]+hi[0])/2+(x-(lo[0]+hi[0])/2)*1.08*np.sqrt(max(.005,1-v**2))
+                if recipe.get('makehuman'):
+                    from mh_finish import crown
+                    angle=np.arccos(back*radius)
+                    r=crown(angle,v)
+                    depth=1.6+back*13.15*size*radius*r
+                    x=(lo[0]+hi[0])/2+(u-.5)*(hi[0]-lo[0])*1.10*max(.02,r)
             elif area=='pack':depth=-20.6+spine_offset(125,recipe)-7*(recipe['adiposity']-1)
             elif area=='case':depth=13.45
             elif area=='body':depth=cloud[:,1].min()+3.2      # cámara: delante del pecho, dentro de su silueta
@@ -104,6 +133,13 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
                         depth+=12*(recipe['chest_depth']-1)*np.exp(-((z-132)/10)**2)
                         depth+=12*(recipe['abdomen']-1)*np.exp(-((z-107)/12)**2)
                         depth+=16*(recipe['adiposity']-1)*np.exp(-((z-112)/25)**2)
+                if area == 'return' and coat is not None:
+                    # The visible diagonal occupies only a sliver of each alpha row.
+                    # Fit that sliver against the already morphed back and shoulder.
+                    centre = np.median(row[:,0])
+                    near = coat[(abs(coat[:,0]-centre)<3.2) & (abs(coat[:,2]-z)<3.2)]
+                    if len(near) and z > 106:
+                        depth = min(depth, near[:,1].min() - .85)
             vertices.append([x,depth,z]);uv.append([u,v])
             if i and j:
                 t=j*(nx+1)+i
@@ -162,11 +198,14 @@ def make_atlas(data,mats,mode,destination,recipe):
         # La cámara queda en 3D en todos los niveles (como los lentes): se ve de perfil y viaja al ojo en Tomar_foto.
         if section.startswith('ACC/') and not section.startswith('ACC/camera/'):groups[section].append(entry[1:])
         else:result.append(entry)
+    panels = [np.asarray(v) for s,k,v,_ in result if s == '06 Abrigo' and k == 'Sarga verde petróleo']
+    coat = np.concatenate(panels) if panels else None
     medium=mode=='medium'
     tile=512 if medium else 256
     slots=sum(2 if s.endswith(('/crown','/visor')) else 1 for s in groups)
     columns=5 if slots>16 else 4 if len(groups)>3 else 2   # 5x5 solo si los 16 casilleros no alcanzan
     atlas=Image.new('RGBA',(tile*columns,)*2)
+    rim=None
     for section,parts in groups.items():
         area=section.split('/')[-1]
         views=[1,-1] if area in ('crown','visor') else [-1] if area in ('pack','return') or area.startswith('yoke') else [1]
@@ -181,8 +220,12 @@ def make_atlas(data,mats,mode,destination,recipe):
                 image,verts,faces,uv=watch_patch(parts,mats,recipe,medium,2*tile)
             else:
                 image,lo,hi,cloud=project(parts,mats,back,2*tile,2 if area=='visor' else 1)
-                verts,faces,uv=sheet(area,lo,hi,cloud,back,medium,recipe)
+                verts,faces,uv=sheet(area,lo,hi,cloud,back,medium,recipe,coat)
+            if recipe.get('makehuman') and area=='crown' and back>0:
+                rim=np.asarray(verts[1:6])
             if area=='visor':
+                if rim is not None:
+                    verts,faces,uv=fitted_visor(rim,back)
                 # La lámina sigue el contorno: sin huecos transparentes en sus bordes al reducir la imagen.
                 pixels=np.asarray(image).copy()
                 for c in range(pixels.shape[1]):
@@ -207,6 +250,14 @@ def make_atlas(data,mats,mode,destination,recipe):
                     if len(good):
                         row[:good[0]]=row[good[0]]
                         row[good[-1]+1:]=row[good[-1]]
+                image=Image.fromarray(pixels)
+            if recipe.get('makehuman') and area in ('crown','visor','pack','case','sling','return','pouch'):
+                from mh_finish import tile as swatch
+                grain=swatch('wool')
+                pixels=np.asarray(image).copy()
+                y,x=np.indices(pixels.shape[:2])
+                light=1+.002*(grain[y%len(grain),x%grain.shape[1]]-128)
+                pixels[:,:,:3]=np.clip(pixels[:,:,:3]*light[:,:,None],0,255)
                 image=Image.fromarray(pixels)
             dim=tile-10
             atlas.paste(image.resize((dim,dim),Image.Resampling.LANCZOS),(x0,y0))

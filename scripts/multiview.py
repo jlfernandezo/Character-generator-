@@ -80,7 +80,15 @@ def fit(recipe, front, views, locked=(), calibration=None):
             raise ValueError('Los giros de calibración deben coincidir en ángulo y orden')
         # Cancel detector bias by comparing measurements of a known render.
         target = before + target - baseline
-    else:
+    return fit_depths(recipe, target, locked, 1+len(views), calibration is not None)
+
+
+def fit_depths(recipe, depths, locked, count, calibrated=False):
+    target = np.array(depths, dtype=float, copy=True)
+    if target.shape != (4,) or not np.isfinite(target).all():
+        raise ValueError('Profundidades inválidas')
+    before = profile(recipe)
+    if not calibrated:
         # A displaced nasal-root detection shifts all four depths together.
         # Compensate only large common shifts, preserving small depth edits.
         offset = np.median(target-before)
@@ -102,5 +110,5 @@ def fit(recipe, front, views, locked=(), calibration=None):
             updated.update({k:round(float(v),5) for k,v in zip(keys,result.x)})
     if np.linalg.norm(profile(updated)-target)>np.linalg.norm(before-target):
         updated = recipe.copy()
-    return updated, dict(views=1+len(views),calibrated=calibration is not None,
+    return updated, dict(views=count,calibrated=calibrated,
                          changed=[k for k in keys if updated[k]!=recipe[k]])
