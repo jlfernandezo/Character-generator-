@@ -81,6 +81,7 @@ def paint(parts, seed, natural=False):
     iris_base = face['Avellana'].data.materials[0].node_tree.nodes.get(
         'Principled BSDF').inputs['Base Color'].default_value[:3]
     mouth = np.median(points(face['Labio'].data)[:, 2])
+    static_eyes = 'npc_eye_rgb' in face['Avellana']
     for ob, section, key in parts:
         if section[:2] not in ('01', '02', '03') or key not in HAIR | LIPS | EYES | {'Piel'}:
             continue
@@ -95,8 +96,20 @@ def paint(parts, seed, natural=False):
         if natural and key == 'Piel':
             # Compensate the neutral value of the pigment map, soften the old painted blush.
             rgb = (.62*rgb+.38*np.array(base.default_value[:3]))/.875
+        if static_eyes and key == 'Piel':
+            # Soft lid shadow anchored to the two eye centres, not the light direction.
+            dx = (np.abs(points(mesh)[:,0])-eye[0])/eye[0]
+            z = (points(mesh)[:,2]-eye[2])/eye[0]
+            arc = .145-.46*(dx-.05)**2
+            weight = np.exp(-(dx/.54)**4)*np.clip(-points(mesh)[:,1]/eye[0],0,1)
+            shade = weight*(.28*np.exp(-((z-arc-.095)/.048)**2)
+                            +.15*np.exp(-((z+.158)/.063)**2))
+            rgb *= 1-shade[:,None]*np.array([.82,1.,.94])
         if natural and key in LIPS:
             rgb = rgb*np.array([1.12,1.32,1.24])
+            if static_eyes:
+                skin = face['Piel'].data.materials[0].diffuse_color[:3]
+                rgb = .74*rgb+.26*np.asarray(skin)
         if natural and key in EYES:
             if key != 'Esclerótica':
                 rgb = iris_color(key, points(mesh), eye, iris_base, seed)

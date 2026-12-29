@@ -42,6 +42,7 @@ sc['acabado_natural']=natural
 mt={k:make(k,*v) for k,v in mats.items()}
 if natural:
  for key in ('Pupila','Menisco'):
+  if key not in mt:continue
   bs=mt[key].node_tree.nodes.get('Principled BSDF')
   bs.inputs['Coat Weight'].default_value=.66
   bs.inputs['Coat Roughness'].default_value=.067
@@ -147,16 +148,27 @@ if cap<32000:
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
-if npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1':
+preview=npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
+static_eyes=preview and natural and recipe.get('face_rig')=='none'
+if preview:
  for i,(ob,s,k) in enumerate(parts):
   if s=='01 Rostro' and k in ('Piel','Labio','Bermellón','Avellana'):priorities[i]*=1.32
+  if static_eyes and s=='01 Rostro' and k=='Piel':
+   priorities[i]*=.91
+   # Preserve the lid opening and nose silhouette while reducing the back of the head.
+   front=[v.index for v in ob.data.vertices if v.co.y<-.050*height and .88*height<v.co.z<.95*height]
+   ob.vertex_groups.new(name='protect').add(front,.32,'REPLACE')
+  if static_eyes and k=='Avellana':
+   ob['npc_eye_rgb']=color(recipe['eyes'])[:3]
+   ob['npc_iris']=recipe['iris_size']
+   ob['npc_pupil']=recipe['pupil_size']
   if s.startswith('10 Antebrazos') and k=='Piel':
    # Concentrate collapses on the forearm instead of the fingertips.
    distal=[v.index for v in ob.data.vertices if abs(v.co.x)>.255*height and v.co.z<.55*height]
    ob.vertex_groups.new(name='protect').add(distal,.32,'REPLACE')
 # Reserve the exact panel cost before allocating the remaining triangles.
 # Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
-fixed=np.array([k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
+fixed=np.array([(static_eyes and k=='Avellana') or k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
                 for _,s,k in parts])
 for i,(ob,s,k) in enumerate(parts):
  if face and s=='01 Rostro' and k=='Piel' and face.get('lid_edges'):
@@ -182,6 +194,20 @@ if sum(counts)>cap:
    if not keep and tri(ob)>100 and s not in uv:reduce_mesh(ob,cap/number*.95)
 for ob,s,k in parts:
  if 'protect' in ob.vertex_groups:ob.vertex_groups.remove(ob.vertex_groups['protect'])
+if static_eyes:
+ # Base the aperture on the actual reduced face. At this LOD a nominal
+ # millimetre offset from the dense source can put the corners inside it.
+ from mathutils.bvhtree import BVHTree
+ skin_mesh=next(o.data for o,s,k in parts if s=='01 Rostro' and k=='Piel')
+ panel=next(o.data for o,s,k in parts if k=='Avellana')
+ tree=BVHTree.FromPolygons([v.co for v in skin_mesh.vertices],[tuple(p.vertices) for p in skin_mesh.polygons])
+ for v in panel.vertices:
+  x,y,z=v.co
+  hit=tree.ray_cast(Vector((x,-height,z)),Vector((0,1,0)))[0]
+  if hit is not None:
+   v.co.y=hit.y-.00115*height
+ panel.update()
+
 def face_setup(ob,s,k):
  """Transfer jaw weights and morph deltas from the full source mesh to the reduced one."""
  mesh=ob.data;n=len(mesh.vertices);co=np.empty(3*n,np.float32);mesh.vertices.foreach_get('co',co);co=co.reshape(-1,3)
@@ -276,6 +302,12 @@ if shooting:
 if 'nedo' in recipe:drape.audit(parts,drape_report,demo,scale[2])
 if reports:asset_fit.inspect_fit(parts,reports,demo)
 portrait.paint(parts,recipe['seed'],natural)
+if static_eyes:
+ import npc_eyes
+ ob=next(o for o,s,k in parts if k=='Avellana')
+ xy=npc_eyes.coordinates()
+ rgb=npc_eyes.eye_colour(*xy.T,np.repeat([-1,1],len(xy)//2),ob['npc_eye_rgb'],ob['npc_iris'],ob['npc_pupil'])
+ ob.data.color_attributes['Tono'].data.foreach_set('color',np.column_stack((rgb,np.ones(len(xy)))).astype(np.float32).ravel())
 bpy.ops.export_scene.gltf(filepath=os.path.abspath(fn+'.glb'),export_format='GLB',export_yup=True,export_materials='EXPORT',export_skins=True,export_morph=True,export_animations=demo or bool(clips) or shooting,export_def_bones=False,export_animation_mode='ACTIONS')
 import joints
 arm['joint_limits']=json.dumps(joints.table(joints.from_glb(skeleton,fn+'.glb',recipe['joint_laxity']),recipe['joint_laxity']),separators=(',',':'))

@@ -226,6 +226,21 @@ def coverage():
     return round(area, 3)
 
 
+# Static portrait eyes occupy two small rectangles on the existing atlas.
+eye_panel = next((ob for ob in pieces if 'npc_eye_rgb' in ob), None)
+if eye_panel is not None:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import npc_eyes
+    strip, _, _, eye_uv = npc_eyes.layout(SIZE)
+    for ob in pieces:
+        layer = ob.data.uv_layers['NPC'].data
+        if ob == eye_panel:
+            for loop in ob.data.loops:
+                layer[loop.index].uv = eye_uv[loop.vertex_index]
+        else:
+            for item in layer:
+                item.uv.y *= 1-(strip+4)/SIZE
+
 USED = coverage()
 
 
@@ -580,10 +595,17 @@ def around_eyes(ob):
     span = float(np.linalg.norm(eyes[0]-eyes[1]))
     c = centres(ob)
     d = np.min([np.linalg.norm((c-e)*np.array([.8, 1, 1.35]), axis=1) for e in eyes], axis=0)/span
+    if eye_panel is not None:
+        return np.clip((d-.40)/.16, 0, 1)
     return np.clip((d-.3)/.17, 0, 1)
 
 
 lids = mask(around_eyes)
+if eye_panel is not None:
+    # Retain some relief without projecting the high LOD's separate lips and lid rims.
+    face_weight = mask(lambda ob: .22 if key(ob) == ('01 Rostro', 'Piel') else
+                       0 if key(ob)[1] in ('Labio','Bermellón','Comisuras') else 1)
+    lids = np.minimum(lids, face_weight)
 blend = pixels(colour)
 blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])
 colour.pixels.foreach_set(blend.ravel())
@@ -600,6 +622,17 @@ ao = 1-(1-ao)*weight
 albedo = pixels(colour)
 albedo[:, :3] *= (.5+.5*ao)[:, None]
 albedo[:, :3] = np.clip(albedo[:, :3], 0, 1)
+if eye_panel is not None:
+    def positions(obj):
+        return np.array([obj.matrix_world @ v.co for v in obj.data.vertices])
+    mesh = face.data
+    mesh.calc_loop_triangles()
+    loop_xyz = positions(face)[[loop.vertex_index for loop in mesh.loops]]
+    loop_uv = np.array([item.uv for item in mesh.uv_layers['NPC'].data])
+    triangles = np.array([tuple(t.loops) for t in mesh.loop_triangles])
+    npc_eyes.shade_skin(albedo.reshape(SIZE, SIZE, 4), loop_xyz, loop_uv,
+                        triangles, positions(eye_panel))
+    npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
 orm[:, 0] = .25+.75*ao

@@ -207,6 +207,9 @@ def main():
  if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')
  if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
  rig=None if args.rig=='generador' else args.rig
+ # Only the SMS2 NPC prototype uses fixed eye panels, never a morphable avatar.
+ if rig!='sms2' or args.avatar_kit or c['triangles']!=[14000] or c['finish']!='natural':
+  os.environ.pop('SMS2_CLOSE_PREVIEW',None)
  if rig and c['face_rig']!='none':ap.error('--rig sms2 usa los 53 huesos del cuerpo: quitar --face-rig basic')
  if args.avatar_kit and rig!='sms2':ap.error('--avatar-kit requiere --npc --rig sms2')
  if c.get('phone_action') in ('read','browse'):args.demo=True
