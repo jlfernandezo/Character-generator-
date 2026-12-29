@@ -10,11 +10,14 @@ feminine=recipe['sex']=='female'
 natural=recipe.get('finish')=='natural'
 fine=budget>=80000
 medium_hair=budget>=24000
+import os
+close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget==14000
 if natural:
  brow_hair=mat('Cejas',recipe['hair'])
  whiskers=mat('Vello de barba',recipe['hair'])
  strands=mat('Hebras',recipe['hair'])
 basic=recipe.get('face_rig','none')=='basic'
+portrait_eye=close_preview and natural and not basic
 
 skin=mat('Piel','c48260',.53,0,.09); blush=mat('Pómulo','ba7255',.56,0,.08); crease=mat('Pliegues','985138')
 lip=mat('Labio','aa574a',.47);rose=mat('Bermellón','bc6759',.45)
@@ -40,6 +43,20 @@ def detail(x,z):
   y+=.29*g((u-4.85)/2.35)*g((z+5.35)/2.35)+.24*g(x/3.1)*g((z+7.85)/1.38)
   y-=.23*g((u-3.1)/1.9)*g((z-1.41)/.91)
   y+=.24*g(x/1.2)*g((z+3.23)/.86)-.17*g((u-1.71)/.38)*g((z+3.9)/.57)
+ if portrait_eye:
+  # Round the infraorbital transition and support the upper lid on the brow.
+  y+=.18*g((u-3.2)/1.65)*g((z+.8)/.68)-.13*g((u-3.25)/1.48)*g((z-.9)/.36)
+  y+=.17*g((u-4.25)/2.35)*g((z+3.9)/2.3)-.16*g((u-1.85)/.54)*g((z+4.2)/.82)
+  y-=.14*g(x/1.1)*g((z+3.2)/.87)
+  y+=.19*g(x/1.75)*g((z+8.38)/.59)-.39*g(x/2.95)*g((z+10.04)/1.4)
+  # A single continuous orbital surface. Fade the globe into the cheek,
+  # then form the upper lid fold in the skin instead of overlapping pieces.
+  dx=u-3.12
+  socket=g((dx/1.69)**2)*g((z-.04)/.91)
+  plane=8.12-.115*dx-.18*dx**2
+  y+=socket*(fc.eY(1,u,z)-plane+.15)
+  arc=.49-.18*(dx-.16)**2
+  y+=g((dx/1.57)**2)*(.105*g((z-arc-.13)/.21)-.105*g((z-arc-.42)/.16))
  return y
 def front(x,z):
  w,c,d=np.moveaxis(prof(z),-1,0);return c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z)
@@ -52,6 +69,10 @@ if basic:
  # The skin under each lid ring sinks out of the way: only the ring is seen there, in every pose.
  P[...,1]-=sum(fc.lid_sink(s,P[...,0],P[...,2]) for s in (1,-1))*(cos(T)>0)
  grid(skin,P,True,True,True,thin=False,drop=fc.mouth_hole(P[...,0],P[...,2],cos(T)>.3))
+elif portrait_eye:
+ # More samples in the front half of the head, especially across the nose and lips.
+ t=polar(82)[None,:]
+ grid(skin,skull(t-.37*sin(t),L(-11.8,11.65,67)[:,None]),True,True,True,resample=False)
 else:grid(skin,skull(polar(240)[None,:],L(-11.8,11.65,215)[:,None]),True,True,True)
 def on(x,z,off=.02):return xyz(x,front(x,z)+off,z)
 for s in [-1,1]:
@@ -84,7 +105,12 @@ for s in [-1,1]:
  shines=[(-.21,.22,.061),(.12,-.16,.021)] if natural else [(-.19,.28,.081),(.16,-.17,.03)]
  def dome(r):
   return .018*g(r/.52) if natural else 0.
- if basic:
+ if portrait_eye:
+  import npc_eyes
+  x,z=npc_eyes.panel(s)
+  y=front(x,z)+.06
+  grid(iris,xyz(x,y,z),False,False,s>0,resample=False)
+ elif basic:
   # A real globe: a sphere turning on its own centre (the eye bone). The iris and pupil are concentric
   # discs on it, so they stay round in every gaze direction and the lids never cut into them; the sclera
   # runs far under the lids, so no gap opens when the eye turns.
@@ -122,14 +148,14 @@ for s in [-1,1]:
   for a,b,k,w in [(0,pi,lash,[.01,.05,.045,.018]),(pi,2*pi,blush,[.012,.025,.014])]:
    x,z=eye(L(a,b,38));tube(k,xyz(x,fc.gY(s,x,z)+fc.LID_EDGE-.01,z),A(w)*(.36 if natural else 1.),n=8)
   # No drawn crease line: the groove in the ring (fc._lid_y) shades the real lid crease.
- else:
+ elif not portrait_eye:
   x,z=eye(t);y=eY(x,z);f=L(0,1,15)[:,None];xx=x+s*.89*f*cos(t);zz=z+f*(.88*sin(t))
   yy=(1-smooth(f))*(y+.028)+smooth(f)*(front(xx,zz)-.055)+.13*sin(pi*f)+.067*g((f-.15)/.15)
   grid(skin,xyz(xx,yy,zz),True,False,s==-1)
   for a,b,k,w in [(0,pi,hair,[.012,.068,.057,.023]),(pi,2*pi,blush,[.019,.038,.021])]:
    x,z=eye(L(a,b,38));tube(k,xyz(x,eY(x,z)+.067,z),A(w)*(.4 if natural else 1.),n=8)
   t=L(.12,3.08,40);x,z=eye(t);x+=s*.46*cos(t);z+=(.48+1.65*(recipe["lid_crease"]-1))*sin(t);tube(crease,xyz(x,.43*eY(*eye(t))+.57*front(x,z)+.125,z),[.01,.036,.027,.007])
- if natural:
+ if natural and not portrait_eye:
   wet=mat('Menisco','b68068',.14)
   t=L(3.24,6.17,49 if fine else 27)
   x,z=eye(t)
@@ -150,7 +176,7 @@ for s in [-1,1]:
   t=L(0,1,24 if fine else 15 if medium_hair else 9)[None,:]
   x,z=brow(t)
   v=L(-1,1,6 if fine else 4 if medium_hair else 3)[:,None]
-  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(.9 if feminine else 1.12)
+  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.39 if portrait_eye else 1.)*(.9 if feminine else 1.12)
   z=z-v*half+s*.044*sin(4.2*t)
   groom.card(brow_hair,on(x,z,.053+.065*(1-v*v)), 'brow' if s==1 else 'brow2',s<0)
  else:
@@ -160,14 +186,19 @@ for s in [-1,1]:
 # lips
 t=L(-1,1,93)[None,:];f=L(0,1,14)[:,None];x=2.57*t
 z=fc.seam(t)
+if portrait_eye:
+ x=2.59*t
+ z=-6.64+.24*t**2+.045*g(t/.2)-.055*g((abs(t)-.53)/.37)+.038*t
 for up in [1,-1]:
  dz=(1-t**2)*(.52+.21*g((abs(t)-.23)/.17) if up==1 else .78)
  zz=z+up*dz*f
  yy=front(x,zz)+(.27*(1-f)+.24*sin(pi*f))*(1-t**2)-.015
+ if portrait_eye:yy=front(x,zz)+(.16*(1-f)+.135*sin(pi*f))*(1-t**2)-.012
  grid(lip if up==1 else rose,xyz(x,yy,zz),False,False,up>0)
 if basic:
  # Two thin lip edges instead of one tube across the seam: each follows its own lip when the jaw opens.
  for up in (1,-1):tube(ink,on(.94*x,fc.seam(.94*t)+up*.03,.2*(1-t*t))[0],[.01,.02,.022,.018,.006],n=6)
+elif portrait_eye:tube(ink,on(x,z,.181*(1-t*t))[0],[.007,.022,.027,.021,.006],n=6)
 else:tube(ink,on(x,z,.288*(1-t*t))[0],[.014,.038,.046,.034,.01],n=8)
 if basic:
  cavity=mat('Boca','2a1012',.7);teeth=mat('Dientes','e9e2cf',.3);lower=mat('Dientes inferiores','f2ebdc',.28);gum=mat('Encía','b4585a',.36);tongue=mat('Lengua','ae5257',.45)
@@ -194,6 +225,7 @@ if basic:
  geo.FACE['landmarks']={'Jaw':(A([0,.65,-1.9])+geo.D,A([0,front(0,-10.4),-10.4])+geo.D)}
  for s,n in [(1,'Left'),(-1,'Right')]:geo.FACE['landmarks'][n+'Eye']=(fc.globe(s)[0]+geo.D,fc.globe(s)[0]+A([0,1.6,0])+geo.D)
 for s in [-1,1]:
+ if portrait_eye:continue
  if natural:
   lr=np.random.default_rng(recipe['seed']*7+(s>0))
   for upper,n in [(True,56 if fine else 29 if medium_hair else 13),(False,26 if fine else 13 if medium_hair else 6)]:
@@ -292,7 +324,7 @@ t=polar(192)[None,:];u=L(0,1,74)[:,None]
 grid(hair,cap(t,u),True,False,True)
 if natural and recipe['cut']!='bald' and not recipe['cap']:
  # The first row starts just below the sculpted hairline. The last joins the crown.
- count=48 if fine else 24 if medium_hair else 12
+ count=48 if fine else 24 if medium_hair or close_preview else 12
  for i in range(count):
   a=(i+.5)*2*pi/count-pi
   u=L(0,1,9 if fine else 6 if medium_hair else 4)[:,None]
@@ -305,8 +337,8 @@ def strand(p,nrm,width,depth,k,amount):
  nrm=unit(nrm);tang=unit(np.gradient(p,axis=0));side=unit(np.cross(tang,nrm));nrm=unit(np.cross(side,tang))
  u=L(0,1,len(p));shape=(.015+sin(pi*u)**.65)*(1-.27*u)
  tube(k,p,width*shape,depth*shape,n=12,ref=side,cap=False)
- if natural and medium_hair and recipe['cut']!='bald' and not recipe['cap']:
-  take=np.linspace(0,len(p)-1,10 if fine else 6).round().astype(int)
+ if natural and (medium_hair or close_preview) and recipe['cut']!='bald' and not recipe['cap']:
+  take=np.linspace(0,len(p)-1,10 if fine else 4 if close_preview else 6).round().astype(int)
   f=L(-1.3,1.3,4)[None,:,None]
   rise=np.sqrt(clip(1-(f/1.44)**2,0,1))
   surface=p[:,None,:]+(side[:,None,:]*width*f+nrm[:,None,:]*(depth+.085)*rise)*shape[:,None,None]

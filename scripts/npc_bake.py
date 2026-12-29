@@ -24,7 +24,8 @@ if '--rig' in args:
     del args[i:i+2]
 OUT, SOURCE, SIZE = args[0], args[1], int(args[2])
 PREVIEW = args[3] if len(args) > 3 else ''
-HEAD = 2.6
+PREVIEW_CLOSE = RIG and os.getenv('SMS2_CLOSE_PREVIEW') == '1'
+HEAD = 3.15 if PREVIEW_CLOSE else 2.6
 SAME = os.path.abspath(SOURCE) == os.path.abspath(bpy.data.filepath)
 
 sc = bpy.context.scene
@@ -200,7 +201,7 @@ for ob in pieces:
     for g in np.unique(group):
         faces = group == g
         z = centre[faces, 2].mean()
-        gain = HEAD if z > neck.z-.01 or camera else (1.25 if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
+        gain = HEAD if z > neck.z-.01 or camera else ((1.85 if PREVIEW_CLOSE else 1.25) if np.abs(centre[faces, 0]).mean() > .3*height/1.75 and z < neck.z-.25 else 1)
         if gain == 1:
             continue
         loops = np.flatnonzero(faces[loop_face])
@@ -224,6 +225,21 @@ def coverage():
             area += .5*abs(sum(a.x*b.y-b.x*a.y for a, b in zip(pts, pts[1:]+pts[:1])))
     return round(area, 3)
 
+
+# Static portrait eyes occupy two small rectangles on the existing atlas.
+eye_panel = next((ob for ob in pieces if 'npc_eye_rgb' in ob), None)
+if eye_panel is not None:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import npc_eyes
+    strip, _, _, eye_uv = npc_eyes.layout(SIZE)
+    for ob in pieces:
+        layer = ob.data.uv_layers['NPC'].data
+        if ob == eye_panel:
+            for loop in ob.data.loops:
+                layer[loop.index].uv = eye_uv[loop.vertex_index]
+        else:
+            for item in layer:
+                item.uv.y *= 1-(strip+4)/SIZE
 
 USED = coverage()
 
@@ -579,10 +595,17 @@ def around_eyes(ob):
     span = float(np.linalg.norm(eyes[0]-eyes[1]))
     c = centres(ob)
     d = np.min([np.linalg.norm((c-e)*np.array([.8, 1, 1.35]), axis=1) for e in eyes], axis=0)/span
+    if eye_panel is not None:
+        return np.clip((d-.40)/.16, 0, 1)
     return np.clip((d-.3)/.17, 0, 1)
 
 
 lids = mask(around_eyes)
+if eye_panel is not None:
+    # Retain some relief without projecting the high LOD's separate lips and lid rims.
+    face_weight = mask(lambda ob: .22 if key(ob) == ('01 Rostro', 'Piel') else
+                       0 if key(ob)[1] in ('Labio','Bermellón','Comisuras') else 1)
+    lids = np.minimum(lids, face_weight)
 blend = pixels(colour)
 blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])
 colour.pixels.foreach_set(blend.ravel())
@@ -593,16 +616,35 @@ weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o
 relief = np.minimum(np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids), mask(seam_faces))
 flat_normal = pixels(normal)
 flat_normal[:, :3] = flat_normal[:, :3]*relief[:, None]+np.array([.5, .5, 1])*(1-relief[:, None])
-normal.pixels.foreach_set(flat_normal.ravel())
+skin_roughness = np.clip(pixels(rough)[:, 0], .3, 1)
 ao = np.clip(pixels(occlusion)[:, 0], 0, 1)
 ao = 1-(1-ao)*weight
 albedo = pixels(colour)
 albedo[:, :3] *= (.5+.5*ao)[:, None]
 albedo[:, :3] = np.clip(albedo[:, :3], 0, 1)
+if eye_panel is not None:
+    def positions(obj):
+        return np.array([obj.matrix_world @ v.co for v in obj.data.vertices])
+    mesh = face.data
+    mesh.calc_loop_triangles()
+    loop_xyz = positions(face)[[loop.vertex_index for loop in mesh.loops]]
+    loop_uv = np.array([item.uv for item in mesh.uv_layers['NPC'].data])
+    triangles = np.array([tuple(t.loops) for t in mesh.loop_triangles])
+    if 'npc_skin_rgb' in eye_panel:
+        import npc_skin
+        covered = npc_skin.finish(SIZE, loop_xyz, loop_uv, triangles, positions(eye_panel),
+                        albedo, flat_normal, skin_roughness, eye_panel['npc_skin_rgb'],
+                        int(eye_panel['npc_skin_seed']))
+    npc_eyes.shade_skin(albedo.reshape(SIZE, SIZE, 4), loop_xyz, loop_uv,
+                        triangles, positions(eye_panel))
+    if 'npc_skin_rgb' in eye_panel:
+        npc_skin.extend(SIZE, covered, albedo, flat_normal, skin_roughness)
+    npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
+normal.pixels.foreach_set(flat_normal.ravel())
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
 orm[:, 0] = .25+.75*ao
-orm[:, 1] = np.clip(pixels(rough)[:, 0], .3, 1)
+orm[:, 1] = skin_roughness
 orm[:, 2] = 0
 packed = image('NPC orm', (1, 1, 0, 1), True)
 packed.pixels.foreach_set(orm.ravel())
