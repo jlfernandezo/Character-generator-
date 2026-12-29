@@ -196,3 +196,28 @@ def place_camera(camera, target, angle, span, front):
     camera.location = target+axis*(distance+front*math.cos(a))
     camera.rotation_euler = (-axis).to_track_quat('-Z', 'Y').to_euler()
     lens.dof.focus_distance = distance
+
+
+def relax_cheeks(coords, triangles, height):
+    """Repair near-flat corners from decimation. Work in Blender rest coordinates."""
+    p = coords.copy()
+    x, y, z = (coords / height).T
+    cheek = (abs(x) > .016) & (abs(x) < .034) & (y < -.033) & (z > .872) & (z < .909)
+    for k in range(3):
+        a, b, c = np.roll(triangles, k, axis=1).T
+        ab, ac = coords[b]-coords[a], coords[c]-coords[a]
+        dot = np.sum(ab*ac, axis=1)
+        flat = dot < -.97*np.linalg.norm(ab, axis=1)*np.linalg.norm(ac, axis=1)
+        for i in np.unique(a[flat & cheek[a]]):
+            ring = triangles[(triangles == i).any(axis=1)]
+            adjacent = np.unique(ring)
+            target = coords[adjacent[adjacent != i]].mean(axis=0)
+            # Keep displacement local and preserve the winding of surrounding triangles.
+            if np.linalg.norm(target-coords[i]) > .002*height:
+                continue
+            old = p[i].copy()
+            p[i] = target
+            u, v, w = p[ring].transpose(1, 0, 2)
+            if np.any(np.cross(v-u, w-u)[:, 1] >= 0):
+                p[i] = old
+    return p

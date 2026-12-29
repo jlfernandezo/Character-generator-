@@ -20,3 +20,9 @@ Para generar sin fotos, omite el primer comando y ambas opciones que usan privad
 El ajuste combina puntos de distintas vistas para estimar proporciones. Conviene usar una toma frontal nítida como primera foto, con luz pareja y los ojos abiertos. De ella sale la capa de color enmascarada. El generador conserva ojos propios y mezcla la piel con [muestras de MakeHuman](../assets/makehuman/README.md). La mirada, las cejas, las pestañas, las fibras del pelo y la barba, las telas y la gorra se resuelven al generar y hornear el NPC.
 
 Elige colores, vestuario, accesorios y peinado con la receta. Para pelo largo ondulado con flequillo añade `--cut waves --no-cap`. Ajusta la expresión en reposo con `--smile` entre 0 y 1. Estas opciones requieren el acabado MakeHuman. Usa el rig corporal SMS2 sin kit ni rig facial. Conserva el JSON privado y sus archivos locales si necesitas volver a proyectar el color. Al regenerar repite las opciones de foto. Evita publicar las fotos, máscaras, coordenadas, modelos y renders derivados sin permiso.
+
+### Control del perfil
+
+Revisa la misma exportación de frente, en tres cuartos y a 90° con una cámara ortográfica. El puente debe enlazar con la punta sin escalones y la mejilla debe mantener su volumen al sonreír. El mapa de profundidad se aplica a la superficie de la cara antes de generar los detalles. Las aletas y los orificios nasales siguen esa superficie. La sonrisa modifica las comisuras y eleva suavemente el pómulo sin estrechar la mandíbula.
+
+Para aislar el efecto de la expresión conserva la receta y las fotos y compara `--smile 0` y `--smile 1`. Las pruebas de `test_makehuman.py` comprueban la continuidad del perfil nasal, la orientación de los orificios y el orden de los puntos de la mejilla en la sonrisa máxima.

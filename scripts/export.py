@@ -203,6 +203,12 @@ if static_eyes:
  # millimetre offset from the dense source can put the corners inside it.
  from mathutils.bvhtree import BVHTree
  skin_mesh=next(o.data for o,s,k in parts if s=='01 Rostro' and k=='Piel')
+ if recipe.get('makehuman'):
+  skin_mesh.calc_loop_triangles()
+  tris=np.array([t.vertices[:] for t in skin_mesh.loop_triangles])
+  fixed_skin=portrait.relax_cheeks(portrait.points(skin_mesh),tris,height)
+  skin_mesh.vertices.foreach_set('co',fixed_skin.ravel())
+  skin_mesh.update()
  panel=next(o.data for o,s,k in parts if k=='Avellana')
  tree=BVHTree.FromPolygons([v.co for v in skin_mesh.vertices],[tuple(p.vertices) for p in skin_mesh.polygons])
  for v in panel.vertices:

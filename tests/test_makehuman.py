@@ -147,3 +147,57 @@ class Portrait(unittest.TestCase):
                         )
                     cost += 2 * len(faces)
             self.assertLessEqual(cost, 128)
+
+    def test_smile_keeps_cheeks_ordered(self):
+        # Sample a horizontal strip through the corners at different heights.
+        x, h = np.meshgrid(np.linspace(-6, 6, 121), np.linspace(-8, -3, 17))
+        p = np.column_stack((x.ravel() - 1, np.full(x.size, 11.0), h.ravel() + 167))
+        q = mh_finish.sculpt(p.copy(), 1.0)
+        width = np.diff(q[:, 0].reshape(x.shape), axis=1)
+        self.assertGreater(width.min(), 0.065)
+        self.assertLess(width.max(), 0.13)
+        # A smile must not lift the nasal tip.
+        tip = np.array([[-1.0, 14.0, 163.5]])
+        np.testing.assert_allclose(
+            mh_finish.sculpt(tip.copy(), 0), mh_finish.sculpt(tip.copy(), 1), atol=0.02
+        )
+
+    def test_nasal_profile(self):
+        z = np.linspace(0, -5, 101)
+        y = mh_finish.facial_surface(np.zeros_like(z), z, np.full_like(z, 13.0))
+        # No local dip between the bridge and tip. A rounded apex, not a spike.
+        self.assertTrue((np.diff(y[:71]) >= -1e-4).all())
+        self.assertLess(abs(np.diff(y[55:79], n=2)).max(), 0.035)
+        self.assertTrue(-3.85 < z[np.argmax(y)] < -3.2)
+        self.assertGreater(y.max() - y[0], 1.25)
+
+    def test_nostril_normals_face_outwards(self):
+        with patch.dict(os.environ, SMS2_CLOSE_PREVIEW="1"):
+            vs, fs = next(
+                (v, f)
+                for s, k, v, f in geometry.surfaces(self.r, 14000)
+                if s == "01 Rostro" and k == "Comisuras"
+            )
+        for patch_faces in fs[:2]:
+            a, b, c = vs[patch_faces[:, :3]].transpose(1, 0, 2)
+            self.assertGreater(np.cross(b - a, c - a)[:, 1].mean(), 0)
+
+    def test_relax_flat_cheek_triangle_only(self):
+        import portrait
+
+        # Synthetic fan in the XZ plane. The middle vertex has slipped below its base.
+        ring = np.array(
+            [
+                [33, -75, 1500],
+                [43, -75, 1500],
+                [41, -75, 1504],
+                [35, -75, 1504],
+                [38, -75, 1499.9],
+            ]
+        )
+        tris = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+        fixed = portrait.relax_cheeks(ring, tris, 1700)
+        np.testing.assert_allclose(fixed[:4], ring[:4])
+        self.assertGreater(fixed[4, 2], 1500)
+        away = ring + [0, 0, -120]
+        np.testing.assert_array_equal(portrait.relax_cheeks(away, tris, 1700), away)

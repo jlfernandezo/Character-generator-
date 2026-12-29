@@ -47,6 +47,8 @@ def shade(pack, pts, old):
         q = origin + x[:, None] * axis / 32 + h[:, None] * down
         rgba = sample(pack["photo"], *q.T) / 255
         visibility = rgba[:, 3] * float(pack["strength"]) * smooth((22 - z) / 13)
+        # Feather the oblique cheeks before the frontal projection reaches hair.
+        visibility *= smooth((55 - u) / 16)
         visibility *= 1 - np.exp(-(((u - 32) / 23) ** 6) - (z / 13) ** 4)
         target += (rgba[:, :3] - target) * visibility[:, None] * 0.78
     return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)

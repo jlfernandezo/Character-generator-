@@ -58,10 +58,17 @@ def detail(x,z):
   arc=.49-.18*(dx-.16)**2
   y+=g((dx/1.57)**2)*(.105*g((z-arc-.13)/.21)-.105*g((z-arc-.42)/.16))
  return y
+def facial_depth(x,z,y):
+ if recipe.get('makehuman'):
+  from mh_finish import facial_surface
+  return facial_surface(x,z,y+3.7)-3.7
+ return y
 def front(x,z):
- w,c,d=np.moveaxis(prof(z),-1,0);return c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z)
+ w,c,d=np.moveaxis(prof(z),-1,0);return facial_depth(x,z,c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z))
 def skull(t,z):
  w,c,d=np.moveaxis(prof(z),-1,0);x=w*sin(t);y=c+d*np.where(cos(t)>0,sqrt(clip(1-abs(sin(t))**2.55,0,1)),cos(t))+detail(x,z)*smooth(cos(t)*4)
+ if recipe.get('makehuman'):
+  y+=smooth(cos(t)*3)*(facial_depth(x,z,y)-y)
  return xyz(x,y,z)
 if basic:
  # Full-density skin so the mouth opening exists at every LOD.
@@ -77,8 +84,14 @@ else:grid(skin,skull(polar(240)[None,:],L(-11.8,11.65,215)[:,None]),True,True,Tr
 def on(x,z,off=.02):return xyz(x,front(x,z)+off,z)
 for s in [-1,1]:
  # nostrils, alar folds
- ball(ink,[s*.94,front(.94,-4.13)+.02,-4.13],[.395,.095,.145],rot(36,-s*14,-s*7))
- t=L(0,1,24);line(crease,on(s*(1.5+.32*sin(t*pi)), -3.39-1.07*t),[.004,.028,.006])
+ if recipe.get("makehuman"):
+  a,b=np.mgrid[-1:1:11j,-1:1:5j]
+  x=.935+.38*a
+  z=-4.205+.125*b*sqrt(1-.98*a*a)-.07*a
+  grid(ink,on(x*s,z,.055),False,False,s<0)
+ else:
+  ball(ink,[s*.94,front(.94,-4.13)+.02,-4.13],[.395,.095,.145],rot(36,-s*14,-s*7))
+  t=L(0,1,24);line(crease,on(s*(1.5+.32*sin(t*pi)), -3.39-1.07*t),[.004,.028,.006])
  # Keep ear vertices together for the same deformation as the earring anchor.
  ear_start={key:len(meshes[(geo.sec,key)][0]) if (geo.sec,key) in meshes else 0 for key in (skin,blush,crease)}
  # contoured ears

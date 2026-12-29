@@ -63,55 +63,73 @@ def prepare(folder, recipe, photo):
     np.savez(folder / "portrait.npz", **data)
 
 
+def facial_surface(x, h, original):
+    """Depth in design cm, registered to the bridge, tip, alae and lip seam."""
+    from scipy.ndimage import gaussian_filter
+    from scipy.interpolate import PchipInterpolator
+
+    x, h = np.broadcast_arrays(x, h)
+    u = np.abs(x)
+    row = PchipInterpolator(
+        [-12, -10, -8, -6.6, -5, -4.25, -3.48, 0, 2, 10],
+        [1319, 1190, 1095, 1014, 927, 887, 822, 612, 492, 0],
+    )(np.clip(h, -12, 10))
+    # The normalized map is 0.025 cm per level. Symmetrize the two sides.
+    data = tile("depth")
+    depth = gaussian_filter((data + data[:, ::-1]) * 0.5, 2.0)
+    d = map_coordinates(
+        depth,
+        [(row * 0.3).ravel(), (149.5 + u * 17.4).ravel()],
+        order=1,
+        mode="nearest",
+    ).reshape(x.shape)
+    surface = 8.34 + 0.025 * d
+    # Avoid reprojecting the open eye sockets, lip seam or edge of the crop.
+    central = np.exp(-((u / 1.31) ** 4))
+    weight = (
+        smooth((6.4 - u) / 1.9)
+        * smooth((h + 8.8) / 2.7)
+        * (
+            central * smooth((1.8 - h) / 1.8)
+            + (1 - central) * smooth((-h - 0.48) / 1.42)
+        )
+    )
+    # Keep a smooth nasion and a round tip even with low-resolution depth tiles.
+    bridge = PchipInterpolator(
+        [-6.5, -5.1, -4.65, -4.14, -3.55, -3.2, -2.35, -1.15, 0, 1.8],
+        [13.04, 12.76, 12.79, 13.55, 14.19, 14.16, 13.77, 13.16, 12.69, 12.89],
+    )(np.clip(h, -6.5, 1.8))
+    width = 1.10 + 0.26 * np.exp(-(((h + 3.5) / 0.94) ** 2))
+    nose = 12.03 + 0.47 * np.exp(-(((h + 4.95) / 1.45) ** 2))
+    nose = nose + (bridge - nose) * np.exp(-((x / width) ** 2))
+    nose += 0.87 * np.exp(-(((u - 1.25) / 0.52) ** 2) - ((h + 3.99) / 0.57) ** 2)
+    nose_mask = smooth((2.48 - u) / 1.18) * smooth((h + 5.62) / 1.06)
+    surface += nose_mask * (nose - surface)
+    # Blend out the lip relief already provided by separate lip surfaces.
+    weight *= 1 - 0.94 * np.exp(-((x / 3.25) ** 4) - ((h + 6.55) / 1.35) ** 2)
+    return original + weight * (surface - original)
+
+
 def sculpt(points, smile):
-    # Coordinates in design cm. Warp skin, lip seam and nostrils together.
     x, y, z = points.T
     x = x + 1
     h = z - 167
     u = abs(x)
     side = smooth((y - 4) / 4)
-    lips = np.exp(-(((h + 6.55) / 1.53) ** 2) - (x / 3.6) ** 4) * side
-    nose = np.exp(-(((h + 3.55) / 1.45) ** 2) - (x / 1.93) ** 4) * side
-    data = tile("depth")
-    row = np.interp(
-        h,
-        [-12, -10, -7.5, -6.6, -5.8, -4.1, -3.3, 0, 2, 10],
-        [1319, 1195, 1086, 1013, 953, 862, 829, 612, 492, 0],
-    )
-    col = 500 + x * 56
-    target = (
-        map_coordinates(data, [row * 0.3, col * 0.3], order=1, mode="nearest") * 0.025
-        + 11
-    )
-    target -= np.interp(
-        h, [-12, -9, -6.6, -4, -3, 0, 3], [13.8, 13.9, 13.9, 13.7, 13.8, 14, 14.2]
-    )
-    mask = (
-        side
-        * smooth((6.8 - u) / 1.7)
-        * smooth((h + 10.7) / 2)
-        * smooth((-h - 0.7) / 1.1)
-    )
+    # Move the corners and adjacent tissue together without squeezing the jaw.
+    lips = np.exp(-(((h + 6.55) / 1.85) ** 2) - (x / 4.25) ** 4) * side
+    cheeks = np.exp(-(((u - 3.9) / 2.0) ** 2) - ((h + 3.6) / 2.3) ** 2) * side
+    # Support the corners from below and round the chin under the lower lip.
+    chin = np.exp(-((x / 3.15) ** 2) - ((h + 9.42) / 1.74) ** 2) * side
     points[:, 1] += (
-        mask * (1 - 0.86 * lips) * np.clip((target + 10.75 - y) * 0.4, -0.43, 0.43)
+        0.38 * chin
+        + 0.25 * np.exp(-(((u - 3.0) / 2.2) ** 2) - ((h + 5.4) / 2.4) ** 2) * side
     )
-    points[:, 1] += (
-        0.35 * smile * side * np.exp(-(((u - 4.3) / 1.9) ** 2) - ((h + 2.7) / 2.6) ** 2)
-    )
-    points[:, 0] += (
-        x
-        * smile
-        * (0.398 * lips - 0.117 * side * smooth((-h - 2) / 6) * smooth((u - 3) / 2))
-    )
-    points[:, 2] += (
-        smile * lips * (0.82 * (u / 2.55) ** 2 + 0.035 * x) + 0.29 * smile * nose
-    )
-    points[:, 1] -= 0.17 * smile * lips
-    points[:, 1] += (
-        0.25 * smile * side * np.exp(-(((h + 9.5) / 1.7) ** 2) - (x / 2.7) ** 2)
-    )
-    points[:, 0] -= 0.08 * x * side * smile * smooth((-h - 7.8) / 2.2)
-    points[:, 2] += 0.42 * smile * side * smooth((-h - 7.8) / 3)
+    points[:, 2] += 0.34 * smooth((-h - 7.6) / 3.3) * side
+    points[:, 0] += smile * x * 0.128 * lips
+    points[:, 1] += smile * (0.13 * cheeks - 0.085 * lips)
+    points[:, 2] -= 0.32 * side * np.exp(-((x / 2.1) ** 4) - ((h + 3.82) / 1.87) ** 2)
+    points[:, 2] += smile * (0.40 * lips * (u / 2.55) ** 2 + 0.14 * cheeks)
     return points
 
 
