@@ -8,7 +8,7 @@ from geometry import head_chain
 from photo_skin import validate_points
 
 # All lengths in units of the distance between iris centres.
-def measurements(cfg):
+def measurements(cfg, *, allow_blink=False):
     try:
         pts = np.asarray([*cfg['eyes'],cfg['nose'],cfg['mouth']],float)
         pairs = np.asarray([cfg['features'][key] for key in
@@ -24,7 +24,8 @@ def measurements(cfg):
     nz,mz = (pts[2:]-origin) @ down / (scale**2/2)
     ew, opening = widths[:2].mean(), widths[2:4].mean()
     nw, mw, gap = widths[4:]
-    if not (.24 < ew < .65 and .025 < opening < .28 and .32 < nw < .94
+    valid_opening = (allow_blink or opening > .025) and opening < .28
+    if not (.24 < ew < .65 and valid_opening and .32 < nw < .94
             and .45 < mw < 1.45 and gap < .6 and min(widths[:2]) > .7*max(widths[:2])):
         raise ValueError('Comprueba los puntos y usa una fotografía frontal')
     return np.array([ew,opening,nw,nz,mw,mz]), gap > .055 or mw > 1.04
@@ -119,15 +120,15 @@ def predict(recipe):
                      q[0,2]-q[6,2],2*q[7,0],q[0,2]-q[8,2]])/(2*q[0,0])
 
 
-def fit(recipe, cfg, locked=()):
+def fit(recipe, cfg, locked=(), *, guard_blink=False):
     if recipe['finish'] != 'natural':
         raise ValueError('--fit-face requiere --finish natural')
     if recipe['face_rig'] != 'basic':
         # The controls it moves shape the head with or without the face rig. Measure with
         # the rig's lid model and keep the recipe's own rig (NPC and --rig sms2 need none).
-        updated, report = fit(dict(recipe, face_rig='basic'), cfg, locked)
+        updated, report = fit(dict(recipe, face_rig='basic'), cfg, locked, guard_blink=guard_blink)
         return dict(updated, face_rig=recipe['face_rig']), dict(report, lid_model='basic')
-    target, expressive = measurements(cfg)
+    target, expressive = measurements(cfg, allow_blink=guard_blink)
     shape = outline(cfg)
     glasses = bool(recipe.get('glasses'))
     recipe = dict(recipe)
@@ -138,6 +139,10 @@ def fit(recipe, cfg, locked=()):
     if not expressive:
         keys.extend(['lid_rest','mouth','mouth_height','midface_length'])
     active = [0,2,3] if expressive else list(range(6))
+    blink = guard_blink and target[1] < .08
+    if blink:
+        keys = [k for k in keys if k != 'lid_rest']
+        active = [i for i in active if i != 1]
     if glasses:
         # Corrective lenses magnify or shrink the eyes in the photo: leave eye size and lids alone.
         keys = [k for k in keys if k not in ('eye_size','lid_rest')]
@@ -170,6 +175,8 @@ def fit(recipe, cfg, locked=()):
         if volume != updated.get('beard_volume', 0.):
             updated['beard_volume'] = volume
             changed.append('beard_volume')
+    if guard_blink:
+        shape_report['blink_guard'] = bool(blink)
     return updated, dict(expression_guard=bool(expressive), glasses_guard=glasses, changed=changed, **shape_report)
 
 

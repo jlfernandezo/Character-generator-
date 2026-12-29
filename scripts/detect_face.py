@@ -1,4 +1,4 @@
-"""Create a private --skin-photo reference from one upright frontal photo."""
+"""Create a private --skin-photo reference from a frontal photo and optional additional views."""
 import argparse
 import json
 import os
@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 from photo_skin import validate_points
 
 
-def detect(im):
+def detect(im, *, spatial=False):
     try:
         from mediapipe.solutions.face_mesh import FaceMesh
     except ImportError:
@@ -23,7 +23,10 @@ def detect(im):
     with FaceMesh(static_image_mode=True, max_num_faces=2, refine_landmarks=True) as model:
         faces = model.process(np.asarray(rgb)).multi_face_landmarks
     if not faces or len(faces) != 1:
-        raise ValueError('Se requiere exactamente un rostro visible de frente')
+        raise ValueError('Se requiere exactamente un rostro visible por foto')
+    if spatial:
+        return np.array([(p.x*im.width, p.y*im.height, p.z*im.width)
+                         for p in faces[0].landmark])
     return np.array([(p.x*im.width,p.y*im.height) for p in faces[0].landmark])
 
 
@@ -124,6 +127,8 @@ def beard_reach(im, points):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
+    parser.add_argument('--more', type=Path, nargs='+',
+                        help='Fotos adicionales de la misma persona con distintos giros')
     parser.add_argument('--yaw',type=float,default=0.,
                         help='Giro en grados, positivo si la nariz apunta a la derecha de la imagen')
     parser.add_argument('--mask',type=Path,help='Máscara propia en escala de grises, del tamaño de la foto')
@@ -135,8 +140,28 @@ def main():
             im = ImageOps.exif_transpose(src)
         if args.mask and args.auto_mask:
             raise ValueError('Usa --mask o --auto-mask, no ambas')
-        points = detect(im)
-        cfg = reference(points, im.size, args.yaw)
+        if args.more:
+            from face_scan import reconstruct
+            paths = [args.image, *args.more]
+            if args.yaw or len(paths) > 12 or len(set(p.resolve() for p in paths)) != len(paths):
+                raise ValueError('Usa de 2 a 12 fotos distintas, frontal primero, sin --yaw')
+            front = detect(im, spatial=True)
+            points = front[:, :2]
+            cfg = reference(points, im.size)
+            others = []
+            for index, path in enumerate(args.more, 2):
+                with Image.open(path) as src:
+                    try:
+                        others.append(detect(ImageOps.exif_transpose(src), spatial=True))
+                    except ValueError as exc:
+                        raise ValueError(f'Foto {index}: {exc}') from exc
+            fused, scan = reconstruct(front, others)
+            # Keep original pixels for skin projection. Only fitting uses the fusion.
+            scan['fit'] = reference(fused, im.size)
+            cfg['scan'] = scan
+        else:
+            points = detect(im)
+            cfg = reference(points, im.size, args.yaw)
         if args.auto_mask:
             if args.auto_mask.exists():
                 raise ValueError('La máscara ya existe: '+str(args.auto_mask))
