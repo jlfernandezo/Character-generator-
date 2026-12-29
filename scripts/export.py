@@ -133,10 +133,15 @@ counts=np.array([tri(ob) for ob,s,k in parts])
 priorities=np.array([{'01':1.7,'02':.7,'03':.73,'04':.5,'05':.75,'06':1.04,'07':1.15,'08':.62,'09':1.1,'10':.44 if k=='Piel' else .36,'11':.38,'12':.5,'AC':1.12}[s[:2]] for ob,s,k in parts])
 for i,(_,_,k) in enumerate(parts):
  if k=='Imported':priorities[i]=2.1
+# La cámara (en 3D en todos los niveles) cede triángulos: es chica y de formas simples.
+for i,(_,s_,_) in enumerate(parts):
+ if s_.startswith('ACC/camera/'):priorities[i]*=.22
 if cap<32000:
  for i,(ob,s,k) in enumerate(parts):
   if s.startswith('03') and k=='Cabello':priorities[i]=2.55
   if s.startswith('01') and k=='Piel':priorities[i]=1.15
+  # Enough rings for the neck to bend smoothly between the shoulders and the nape (two were left).
+  if s.startswith('04') and k=='Piel':priorities[i]=1.6
   if s.startswith('10') and k=='Piel':priorities[i]=.21
   if s.startswith('06') and k=='Sarga verde petróleo':priorities[i]=2.1
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
@@ -196,7 +201,7 @@ def face_setup(ob,s,k):
     block=ob.shape_key_add(name=name,from_mix=False);block.data.foreach_set('co',(co+live[name]).astype(np.float32).ravel());block.value=0
  return {'Jaw':weight,'Head':1-weight}
 rig.seat_phone(parts,scale,recipe)
-bones=rig.skeleton(hand['joints'],recipe,face)
+bones=rig.skeleton(hand['joints'],recipe,face,hand.get('camera'))
 arm=rig.rig_scene(root,bones,scale)
 if 'nedo' in recipe:drape.clear_layers(parts,scale[2],drape_report)
 extra_weights=asset_fit.transfer(parts,scale,bones,refs) if reports else {}
@@ -257,10 +262,14 @@ if mobile:
  import mobile_motion
  motion=mobile_motion.animate(arm,bones,scale,parts,recipe,recipe['phone_action'])
  Path('mobile.json').write_text(json.dumps(motion))
+shooting=recipe.get('camera_action')=='shoot'
+if shooting:
+ import camera_motion
+ Path('camera.json').write_text(json.dumps(camera_motion.animate(arm,bones,scale,parts,recipe,frames,hand['camera'])))
 if 'nedo' in recipe:drape.audit(parts,drape_report,demo,scale[2])
 if reports:asset_fit.inspect_fit(parts,reports,demo)
 portrait.paint(parts,recipe['seed'],natural)
-bpy.ops.export_scene.gltf(filepath=os.path.abspath(fn+'.glb'),export_format='GLB',export_yup=True,export_materials='EXPORT',export_skins=True,export_morph=True,export_animations=demo or bool(clips),export_def_bones=False,export_animation_mode='ACTIONS')
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(fn+'.glb'),export_format='GLB',export_yup=True,export_materials='EXPORT',export_skins=True,export_morph=True,export_animations=demo or bool(clips) or shooting,export_def_bones=False,export_animation_mode='ACTIONS')
 import joints
 arm['joint_limits']=json.dumps(joints.table(joints.from_glb(skeleton,fn+'.glb',recipe['joint_laxity']),recipe['joint_laxity']),separators=(',',':'))
 portrait.fibers(parts)

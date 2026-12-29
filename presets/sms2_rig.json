@@ -1,5 +1,5 @@
 {
- "description": "Esqueleto de los pasajeros de SMS2 (game/assets/people, rig game engine de MakeHuman) importado en Blender: nombres, jerarquía y ejes de reposo de persona_00. El personaje mira a +Y, su izquierda en -X.",
+ "description": "Esqueleto de los pasajeros de SMS2 (game/assets/people, rig game engine de MakeHuman) importado en Blender: nombres, jerarquía y ejes de reposo de persona_00. El personaje mira a +Y, su izquierda en -X. El hueso camara (hijo de spine_03) solo existe si el personaje lleva cámara (--camera): la lleva del pecho al ojo en Tomar_foto.",
  "armature": "Esqueleto",
  "bones": {
   "Root": "Root",
@@ -54,7 +54,8 @@
   "RightUpperLeg": "thigh_r",
   "RightLowerLeg": "calf_r",
   "RightFoot": "foot_r",
-  "RightToes": "ball_r"
+  "RightToes": "ball_r",
+  "Camera": "camara"
  },
  "parents": {
   "Root": null,
@@ -109,7 +110,8 @@
   "thigh_r": "pelvis",
   "calf_r": "thigh_r",
   "foot_r": "calf_r",
-  "ball_r": "foot_r"
+  "ball_r": "foot_r",
+  "camara": "spine_03"
  },
  "axes": {
   "Root": {
@@ -746,6 +748,18 @@
     0.9713,
     0.0706,
     -0.227
+   ]
+  },
+  "camara": {
+   "x": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "z": [
+    0.0,
+    0.0,
+    1.0
    ]
   }
  },

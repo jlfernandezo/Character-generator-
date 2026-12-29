@@ -401,4 +401,8 @@ def vest(r, tor):
         B = np.cross(T, N)
         B /= np.linalg.norm(B, axis=1, keepdims=True)
         rib = P[None] + B[None] * L(-2.5, 2.5, 5)[:, None, None]
-        grid(tape, rib, False, False, flip)
+        # B ya cambia de signo con el lado (N lleva el factor s) y deshace el espejo: los dos tirantes van con el
+        # mismo sentido de caras, sin `flip`. Con `flip` (s > 0) el tirante del lado izquierdo quedaba con la cara
+        # hacia adentro, y el horneado NPC, que pinta la cinta sobre la tela, dejaba ahí una franja negra en el mapa
+        # de normales.
+        grid(tape, rib, False, False, False)

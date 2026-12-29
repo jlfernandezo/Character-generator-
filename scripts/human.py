@@ -407,6 +407,40 @@ if recipe['cut']=='ponytail':
   offset=val([1.72,2.76,3.15,2.48,1.75,.05],u)
   tail=path(flow,len(u))+xyz(offset*cos(phi+u),offset*sin(phi+u),-.8*u*u*cos(3*phi))
   tube(lock if cos(phi*5)<.48 else glint,tail,[.19,.41,.4,.26,.019],n=7)
+if recipe['cut']=='bob' and not recipe['cap']:
+ # Melena a la altura de la mandíbula: una cortina que cae desde el casco del pelo, a los lados y
+ # atrás, sin tocar la cara. Cae vertical desde lo más ancho del cráneo (envolvente hacia abajo),
+ # se separa de las orejas y termina con la punta metida hacia adentro. Todo sigue a Head.
+ zc=float(prof(2.)[1]);top=8.4
+ T=L(1.3,2*pi-1.3,56 if medium_hair else 34)
+ Z=L(top,-9.,30)
+ Tg,Zg=np.meshgrid(T,Z)
+ P=skull(Tg,Zg)
+ ux,uy=sin(Tg),cos(Tg)
+ rad=P[...,0]*ux+(P[...,1]-zc)*uy
+ side=abs(sin(Tg))
+ clear=.75+1.75*g((side-1)/.38)*g((Zg+.6)/4.6)+.35*(1-Zg/top)
+ R=np.maximum.accumulate(rad+clear,axis=0)
+ # Un poco más larga a los lados que atrás y con volumen bajo la coronilla.
+ end=-8.9+.9*smooth((-cos(T)-.2)/.8)
+ Zs=top+(end[None,:]-top)*L(0,1,30)[:,None]
+ Ri=np.array([np.interp(-Zs[:,j],-Z,R[:,j]) for j in range(len(T))]).T
+ Ri+=.45*sin(pi*clip((top-Zs)/(top-end[None,:]),0,1))**.7
+ outer=xyz(Ri*sin(T)[None,:],zc+Ri*cos(T)[None,:],Zs)
+ # Punta: se recoge hacia adentro y sube por dentro 2,5 cm (sin borde de papel).
+ tipz=Zs[-1]
+ rows=[outer]
+ for a,dr,dz in [(.35,-.25,-.05),(.7,-.6,.25),(1.,-.85,.85),(1.,-.95,2.5)]:
+  rr=Ri[-1]+dr
+  rows.append(xyz(rr*sin(T),zc+rr*cos(T),tipz+dz)[None])
+ sheet=np.concatenate(rows,0)
+ grid(hair,sheet.transpose(1,0,2),False,False,True)
+ # Mechones sobre la cortina: dan textura al horneado (pocos en los niveles bajos).
+ for j,t in enumerate(L(1.4,2*pi-1.4,min(64,8+budget//1800))):
+  k=int(np.argmin(abs(T-t)))
+  p=outer[:,k]+xyz(sin(t),cos(t),0)*(.12+.05*sin(j*2.3))
+  p[:,0]+=.25*sin(j*1.7)*L(0,1,len(p));p[-1,2]+=.2
+  tube(lock if j%3 else glint,p,[.15,.32,.3,.22,.05],n=4,cap=False)
 tee=mat('Algodón','eddfc6',.83,0,.26);tee2=mat('Ribete','cfbfa9',.88,0,.25)
 denim=mat('Sarga verde petróleo','245051',.78,0,.36);edge=mat('Costura de sarga','487372',.8,0,.25);shade=mat('Vista','18393b',.8,0,.25);facing=mat('Puños','34605e',.82,0,.27)
 thread=mat('Hilo','b9af8f',.78);horn=mat('Corozo','39291e',.38)
@@ -464,7 +498,16 @@ if recipe.get('headphones'):
  for f in phi:
   d=A([cos(f),0.,sin(f)]);rel=slab-centre;dist=np.linalg.norm(rel,axis=1)
   cone=rel@d>dist*cos(np.radians(7))
-  band.append(centre+d*((dist[cone].max() if cone.any() else 9.)+.55))
+  r=(dist[cone].max() if cone.any() else 9.)+.55
+  if recipe['cap']:
+   # Con gorra el arco va bajo la copa, apretado al pelo. La copa del atlas (atlas.sheet) es una cúpula de semiancho
+   # 1,08 veces el de la gorra, hecha de cuerdas entre cuatro filas (de ahí el 0,92); el arco que sigue al pelo la
+   # atravesaba a los lados, y por encima de la gorra el arco de baja resolución se veía quebrado.
+   rr=L(0,22,221);px,pz=rr*d[0],centre[2]+rr*d[2]
+   a_,zlo,h_=.92*1.08*(8.99*recipe['face']+.3),171.18-.22-167,.95*((181.53+.48)-(171.18-.22))
+   inside=(pz>=zlo)&((px/a_)**2+((pz-zlo)/h_)**2<1)
+   if inside.any() and pz[min(len(rr)-1,int(np.searchsorted(rr,r)))]>=zlo:r=min(r,rr[inside].max()-.4)
+  band.append(centre+d*r)
  band=np.vstack(([cups[1],cy,cz+3.2],band,[cups[0],cy,cz+3.2]))
  line(shell,band,.78,.26,n=sides,h=len(band)*2,ref=[0,1,0])
 if recipe.get('mask'):

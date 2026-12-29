@@ -8,20 +8,33 @@ def circle(k,center,u,v,r):
     t=L(0,2*pi,36)[:,None]
     tube(k,A(center)+A(u)*cos(t)+A(v)*sin(t),r,n=8)
 
+def shade(hexa,f):
+    """Mismo tono, más claro (f>1, hacia el blanco) o más oscuro (f<1)."""
+    c=np.array([int(hexa[i:i+2],16) for i in (0,2,4)],float)
+    c=c*f if f<=1 else c+(255-c)*(f-1)
+    return ''.join('%02x'%int(round(min(255,max(0,v)))) for v in c)
+
 def make(recipe):
     female=recipe['sex']=='female'
     def group(item,bone,area):
         geo.part('ACC/'+item+'/'+bone+'/'+area)
-    navy=mat('Lona índigo','243c54',.7,0,.27)
-    trim=mat('Cinta azul','47657c',.71,0,.2)
-    ink=mat('Tinta','152131',.55)
+    # Colores por receta (por omisión, los de siempre: mochila y gorra índigo, cartera burdeos, bolso salvia).
+    pack=recipe.get('backpack_color','243c54')
+    navy=mat('Lona índigo',pack,.7,0,.27)
+    trim=mat('Cinta azul','47657c' if pack=='243c54' else shade(pack,1.25),.71,0,.2)
+    ink=mat('Tinta','152131' if pack=='243c54' else shade(pack,.55),.55)
+    hat=recipe.get('cap_color','243c54')
+    hat_main=mat('Gorra',hat,.7,0,.27)
+    hat_trim=mat('Gorra · costura','47657c' if hat=='243c54' else shade(hat,1.25),.71,0,.2)
+    hat_ink=mat('Gorra · ribete','152131' if hat=='243c54' else shade(hat,.55),.55)
     ecru=mat('Marfil','f8dfae',.68)
     saddle=mat('Suela','ac6234',.52,0,.18)
-    wine=mat('Burdeos','762f38',.45,0,.13)
-    piping=mat('Ribete granate','a34c45',.5)
+    bag=recipe.get('purse_color','762f38')
+    wine=mat('Burdeos',bag,.45,0,.13)
+    piping=mat('Ribete granate','a34c45' if bag=='762f38' else shade(bag,1.3),.5)
     brass=mat('Oro pulido','efb557',.24,.74)
     stud=mat('Perla','f9e7ce',.26,.12)
-    mint=mat('Salvia','508276',.84,0,.23)
+    mint=mat('Salvia',recipe.get('bag_color','508276'),.84,0,.23)
     steel=mat('Aluminio','81909b',.31,.62)
     glass=mat('Cristal','172539',.17,.38)
     def box(k,c,r,q=.32,m=geo.I):
@@ -34,19 +47,25 @@ def make(recipe):
             z=171.18+10.36*sin(a)+.48*cos(t)
             r=cos(a)**.74
             return xyz(-1+(rx+off)*r*sin(t),2.75+(ry+off)*r*cos(t),z)
-        grid(navy,crown(polar(64)[None,:],L(0,1.569,25)[:,None]),True,True,True)
+        grid(hat_main,crown(polar(64)[None,:],L(0,1.569,25)[:,None]),True,True,True)
         for t in polar(6):
-            tube(trim,crown(t,L(0,1.54,24),.045),.082,n=6)
-        tube(ink,crown(L(0,2*pi,69),0),.22,n=8)
-        ball(trim,[-1,2.75,181.53],[.81,.81,.48])
+            tube(hat_trim,crown(t,L(0,1.54,24),.045),.082,n=6)
+        tube(hat_ink,crown(L(0,2*pi,69),0),.22,n=8)
+        ball(hat_trim,[-1,2.75,181.53],[.81,.81,.48])
+        if recipe.get('cap_badge',True):
+         # Emblema bordado en el frente (cap_badge=false: gorra lisa, sin nada que parezca una marca).
+         ball(ecru,[-1,13.52,175.2],[2.21,.31,1.98],rot(-16,0,0))
+         line(hat_main,[[-2.45,13.97,174.7],[-1.23,13.88,175.99],[-.51,13.9,175.25],[.33,13.96,174.76]],.2)
+        # Visera en su propio grupo: en el detalle bajo y medio el atlas la convierte en una lámina propia (vista
+        # de arriba y de abajo). Dentro de la copa no quedaba: la copa del atlas es una cáscara que no sale hacia
+        # adelante, y la gorra se leía como un casco. Curvada hacia abajo a los lados, como una visera de jockey.
+        group('cap','Head','visor')
         u=L(-1,1,39)[None,:];v=L(0,1,9)[:,None]
-        visor=xyz(-1+u*8.12,7.4+5*(1-u*u)+v*(2.1+5.6*(1-u*u)**.59),171.91-1.48*u*u-1.3*v)
-        for dz,k,flip in [(0,navy,False),(-.39,ink,True)]:
+        visor=xyz(-1+u*8.12,7.4+5*(1-u*u)+v*(2.1+5.6*(1-u*u)**.59),171.91-2.9*u*u-2.2*v)
+        for dz,k,flip in [(0,hat_main,False),(-.39,hat_ink,True)]:
             grid(k,visor+[0,0,dz],False,False,flip)
-        tube(trim,visor[-1]-[0,0,.18],.23,n=9)
-        for side in [0,-1]:tube(trim,visor[:,side]-[0,0,.18],.22,n=8)
-        ball(ecru,[-1,13.52,175.2],[2.21,.31,1.98],rot(-16,0,0))
-        line(navy,[[-2.45,13.97,174.7],[-1.23,13.88,175.99],[-.51,13.9,175.25],[.33,13.96,174.76]],.2)
+        tube(hat_trim,visor[-1]-[0,0,.18],.23,n=9)
+        for side in [0,-1]:tube(hat_trim,visor[:,side]-[0,0,.18],.22,n=8)
     if recipe['backpack']:
         group('backpack','UpperChest','pack')
         box(navy,[-1,-20,121],[15.45,6.7,21.5],.46)
@@ -96,9 +115,11 @@ def make(recipe):
         for s in [-1,1]:
             line(saddle,[[x-7.21,6.4+s*4.23,68.11],[x-6,6.4+s*3.51,78.66],[x-2,6.4+s*.41,84.4],
                          [x+2,6.4+s*.41,84.4],[x+6,6.4+s*3.51,78.66],[x+7.21,6.4+s*4.23,68.11]],.58,.32,ref=[1,0,0],h=48)
-            ball(ecru,[x,6.4+s*4.31,57.6],[5.84,.26,5.84])
-            for d in [-1,1]:
-                ball(mint,[x+1.65*d,6.4+s*4.6,57.67],[1.23,.15,3.24],rot(0,d*29,0))
+            if recipe.get('bag_badge',True):
+                # Círculo con una V a cada lado (bag_badge=false: bolso liso, sin nada que parezca una marca).
+                ball(ecru,[x,6.4+s*4.31,57.6],[5.84,.26,5.84])
+                for d in [-1,1]:
+                    ball(mint,[x+1.65*d,6.4+s*4.6,57.67],[1.23,.15,3.24],rot(0,d*29,0))
     if recipe['phone']:
         group('phone','LeftHand','mobile')
         from smartphone import build
@@ -126,7 +147,9 @@ def camera(recipe):
     Cuerpo de ~14 x 10,5 x 7,7 cm con empuñadura de goma a la derecha de quien la usa (-X), joroba del pentaprisma con
     zapata, dial de modos, disparador, pantalla y visor atrás, y un objetivo 18-55 mm de ~6,8 cm de diámetro con anillos
     de zoom y de enfoque estriados. Cuelga de una correa de 3,5 cm que da la vuelta al cuello sobre la ropa; el peso del
-    objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen. Todo se pesa a UpperChest."""
+    objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen. La cámara va en su propio hueso
+    (Camera, hijo de UpperChest) para que el gesto de fotografiar la lleve al ojo; la correa pasa del pecho a ese hueso
+    cerca de los ojales."""
     body = mat('Policarbonato negro', '1d1e21', .46, 0, .22)
     rubber = mat('Goma texturada', '151618', .82, 0, .5)
     metal = mat('Metal oscuro', '3b3e43', .34, .65)
@@ -150,7 +173,8 @@ def camera(recipe):
     rear = (local@tilt.T)[:, 1].min()
     yc = max(front(x, zc+z, 2.5) for x in (-5, 0, 5) for z in (-5, -2, 1)) + .35 - rear
     origin = A([0.0, yc, zc])
-    geo.part('ACC/camera/UpperChest/body', origin, tilt)
+    geo.part('ACC/camera/Camera/body', origin, tilt)
+    geo.CAMERA.update(origin=origin.tolist(), tilt=tilt.tolist())
 
     def box(k, c, r, q=.32, m=geo.I, n=24, h=13):
         ball(k, c, r, m, n=n, h=h, q=q)

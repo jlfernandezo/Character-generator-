@@ -380,9 +380,24 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 - **Cómo cuelga.** El peso del objetivo la inclina 25 grados hacia abajo y apoya el borde de atrás sobre el abdomen, a unos 117 cm. Mide la ropa de cada personaje, también el chaleco.
 - **Correa.** Sube por el pecho junto al cuello y se cruza por detrás, sin pasar por los hombros.
 
-En los niveles medio y bajo la cámara y los dos tramos de la correa son recortes del atlas, como los demás accesorios. Con los ocho accesorios a la vez, el atlas pasa a 5 × 5 casilleros.
+La cámara queda en 3D en todos los niveles, como los lentes, porque se ve de perfil y viaja al ojo en `Tomar_foto`. Al simplificar cede triángulos: unos 1.100 a 20.000 y 740 a 8.000. En el NPC toma el color de sus propios materiales en lugar de proyectarlo, y sus islas de UV reciben tantos texeles como la cabeza. Con los ocho accesorios a la vez, el atlas de los demás pasa a 5 × 5 casilleros.
 
 ![Cámara réflex: tres cuartos, perfil, espalda y nivel de 20.000 triángulos](examples/Camara/Camara.jpg)
+
+#### Tomar fotos
+
+Con la cámara, el GLB trae el clip `Tomar_foto` (sin él, `--camera-action none`). Dura 6 segundos, 145 cuadros a 24 fps, y el último es igual al primero:
+
+1. Toma la cámara en el pecho con las dos manos (cuadros 4–17).
+2. La sube al ojo derecho (17–38). Queda nivelada, con el visor a 2 cm del ojo y la pantalla junto a la nariz.
+3. Encuadra y dispara dos veces con el índice (52–56 y 68–72).
+4. La baja (86–108) y recién entonces la suelta (108–124).
+
+La mano derecha sostiene la empuñadura: palma contra su lado, índice sobre el disparador y pulgar atrás. La izquierda sostiene el objetivo desde abajo y a la izquierda: los dedos lo rodean por debajo y el pulgar va por su costado, así nada queda delante del cristal. Mientras la sostiene, las manos siguen a la cámara cuadro a cuadro. Al tomarla y soltarla, cada muñeca pasa por delante del cuerpo y el brazo se resuelve en cada cuadro. Si el personaje lleva teléfono en la izquierda, dispara con una mano.
+
+La cámara va en su propio hueso, `Camera`, hijo de `UpperChest` (`camara` con `--rig sms2`). El esqueleto pasa de 53 a 54 huesos. La correa sigue a la cámara cerca de los ojales y al pecho desde unos 22 cm. Las animaciones que no mueven `Camera` la dejan colgada en el pecho. Con `--rig sms2` el clip no se exporta: los clips de SMS2 los agrega su `mocap.py`.
+
+![Tomar_foto: reposo, tomarla, subirla, foto, bajarla y soltarla, de frente y de perfil](examples/Camara/Tomar_foto.jpg)
 
 Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante no son parte de esa lista. Se modelan en 3D en todos los niveles, también en el NPC, y se colocan sobre la geometría de cada personaje.
 
@@ -393,6 +408,9 @@ Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante n
 | `--mask` | Mascarilla tensa sobre nariz, labios y mentón, con elásticos a las orejas. Se separa más si hay barba según `beard_volume` | `--mask-color` |
 | `--scarf` | Bufanda de dos vueltas sobre lo que lleve el cuello (cuello de camisa, capucha, cuello alto o abrigo) y una punta sobre el pecho | `--scarf-color` |
 | `--vest` | Chaleco reflectante de alta visibilidad sobre la ropa del torso (camisa, polera, sobrecamisa, bomber o abrigo) | `--vest-color` |
+| `--backpack-color`, `--purse-color`, `--bag-color` | Color de la mochila, la cartera y el bolso de mano (refuerzos y ribetes en el mismo tono, más claro u oscuro). Por omisión, índigo, burdeos y salvia | RRGGBB |
+| `--cap-color`, `--no-cap-badge` | Color de la gorra y gorra lisa, sin el emblema bordado del frente | RRGGBB |
+| `--no-bag-badge` | Bolso de mano liso, sin el círculo con la V a cada lado | |
 
 Lentes, audífonos y mascarilla pertenecen a la cabeza y se pesan a `Head`. Con `--face-rig basic` la mascarilla no sigue la mandíbula al abrir la boca. La bufanda se deforma como el torso de las prendas y sigue la contextura.
 
@@ -460,6 +478,7 @@ Para crear otro pasajero con dos niveles de detalle, elegir una plantilla y espe
 
 ```bash
 python scripts/create.py --out salida-nico --preset leo --name Nico --no-beard --cut short --triangles 60000 15000
+# --cut admite swept, short, ponytail, bald y bob (melena a la altura de la mandíbula, sin gorra ni audífonos)
 ```
 
 El mínimo automático es de 10.000 triángulos por personaje, o 4.000 con `--npc`. Cada nivel se entrega como archivo independiente. La jerarquía de huesos se mantiene, aunque la topología cambia. Para multitudes, evaluar también la cantidad de materiales y llamadas de dibujo en el motor.

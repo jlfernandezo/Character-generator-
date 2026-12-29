@@ -13,7 +13,8 @@ FACE_RIGS=('none','basic')
 DEFAULT=dict(name='Mateo',sex='male',detail='auto',seed=42,cut='swept',
              face_shape='oval',finish='natural',
              beard=True,watch=True,cap=False,backpack=False,purse=False,bag=False,phone=False,jewelry=False,camera=False,skin='c48260',hair='251a19',eyes='6b492e',
-             shirt='245051',tee='eddfc6',pants='966042',face_rig='none',glasses=False,glasses_color='2f3c4f',headphones=False,headphones_color='23252b',mask=False,mask_color='dde6ee',scarf=False,scarf_color='8c2f39',vest=False,vest_color='d4ec1c',triangles=[80000])
+             shirt='245051',tee='eddfc6',pants='966042',face_rig='none',glasses=False,glasses_color='2f3c4f',headphones=False,headphones_color='23252b',mask=False,mask_color='dde6ee',scarf=False,scarf_color='8c2f39',vest=False,vest_color='d4ec1c',
+             backpack_color='243c54',purse_color='762f38',bag_color='508276',cap_color='243c54',cap_badge=True,bag_badge=True,triangles=[80000])
 DEFAULT.update({k:v[0] for k,v in GARMENTS.items()})
 DEFAULT.update({k:v.default for k,v in CONTROLS.items()})
 PRESETS={'ana':dict(name='Ana',sex='female',seed=21,height=167,build=.98,face=.98,jaw=.95,nose=.94,
@@ -45,7 +46,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'assets','nedo','smartphone','case_color','phone_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -62,7 +63,7 @@ def recipe(args):
  for key in DEFAULT:
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
  if not re.fullmatch(r'[\w-]{1,48}',c['name']):raise ValueError('Nombre de 1 a 48 letras, números, _ o -')
- for key in ('skin','hair','eyes','shirt','tee','pants','glasses_color','headphones_color','mask_color','scarf_color','vest_color'):
+ for key in ('skin','hair','eyes','shirt','tee','pants','glasses_color','headphones_color','mask_color','scarf_color','vest_color','backpack_color','purse_color','bag_color','cap_color'):
   c[key]=c[key].lstrip('#').lower()
   if not re.fullmatch('[a-f0-9]{6}',c[key]):raise ValueError(key+' requiere 6 dígitos hexadecimales')
  for key,choices in GARMENTS.items():
@@ -89,6 +90,12 @@ def recipe(args):
   c.pop('smartphone',None)
   c.pop('case_color',None)
   c.pop('phone_action',None)
+ # La cámara colgada trae el gesto de fotografiar (clip Tomar_foto) salvo --camera-action none.
+ if c['camera']:
+  c['camera_action']=getattr(args,'camera_action',None) or c.get('camera_action','shoot')
+  if c['camera_action'] not in ('shoot','none'):raise ValueError('Acción de cámara no válida')
+ elif getattr(args,'camera_action',None)=='shoot':raise ValueError('--camera-action shoot requiere --camera')
+ else:c.pop('camera_action',None)
  fabric.configure(c,args)
  validate(c)
  if type(c['seed'])!=int or not 0<=c['seed']<=2**32-1:raise ValueError('Semilla fuera de rango')
@@ -96,7 +103,7 @@ def recipe(args):
  if c['finish'] not in ('classic','natural'):raise ValueError('Acabado inválido')
  if c['face_rig'] not in FACE_RIGS:raise ValueError('face_rig debe ser uno de '+', '.join(FACE_RIGS))
  if c['sex'] not in ('female','male') or c['detail'] not in LEVELS:raise ValueError('Revisar sex o detail')
- if type(c['seed'])!=int or c['cut'] not in ['swept','short','bald','ponytail'] or any(type(c[k])!=bool for k in ('beard',*ITEMS)):raise ValueError('Revisar seed, cut, beard y accesorios')
+ if type(c['seed'])!=int or c['cut'] not in ['swept','short','bald','ponytail','bob'] or any(type(c[k])!=bool for k in ('beard',*ITEMS)):raise ValueError('Revisar seed, cut, beard y accesorios')
  import npc
  least=npc.MIN_TRIANGLES if getattr(args,'npc',False) else npc.REGULAR_MIN
  if not isinstance(c['triangles'],list) or not c['triangles'] or any(type(n)!=int or n<least for n in c['triangles']):
@@ -108,6 +115,7 @@ def main():
  ap.add_argument('--list-controls',action='store_true',help='Mostrar los controles anatómicos y sus límites')
  ap.add_argument('--list-outfits',action='store_true',help='Mostrar conjuntos y cortes')
  ap.add_argument('--outfit',choices=OUTFITS,help='Aplicar el conjunto antes de las prendas y colores individuales')
+ ap.add_argument('--camera-action',choices=('shoot','none'),help='Con --camera: incluir (shoot, por defecto) o no el clip Tomar_foto')
  ap.add_argument('--phone-action',choices=('read','browse','hold'),help='Leer, deslizar y tocar con el pulgar o solo sostener el teléfono')
  ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono en la mano izquierda')
  ap.add_argument('--case-color',help='Color de la funda RRGGBB')
@@ -131,7 +139,7 @@ def main():
   elif key=='sex':ap.add_argument('--sex',choices=['male','female'])
   elif key=='finish':ap.add_argument('--finish',choices=['natural','classic'])
   elif key=='detail':ap.add_argument('--detail',choices=LEVELS)
-  elif key in ('glasses_color','headphones_color','mask_color','scarf_color','vest_color'):ap.add_argument('--'+key.replace('_','-'),help=dict(glasses_color='Color de la montura',headphones_color='Color de los audífonos',mask_color='Color de la mascarilla',scarf_color='Color de la bufanda',vest_color='Color de la tela del chaleco reflectante')[key]+' RRGGBB')
+  elif key in ('glasses_color','headphones_color','mask_color','scarf_color','vest_color','backpack_color','purse_color','bag_color','cap_color'):ap.add_argument('--'+key.replace('_','-'),help=dict(glasses_color='Color de la montura',headphones_color='Color de los audífonos',mask_color='Color de la mascarilla',scarf_color='Color de la bufanda',vest_color='Color de la tela del chaleco reflectante',backpack_color='Color de la mochila',purse_color='Color de la cartera',bag_color='Color del bolso de mano',cap_color='Color de la gorra')[key]+' RRGGBB')
   elif key=='triangles':ap.add_argument('--triangles',type=int,nargs='+')
   else:ap.add_argument('--'+key,type=type(value))
  ap.add_argument('--calibrate-views',type=Path,nargs='+',help='JSON de control frontal y oblicuos en el mismo orden')
@@ -247,7 +255,7 @@ def main():
    skeleton=json.loads((tmp/'skeleton.json').read_text())
    limits=joints.embed(skeleton,tmp/(stem+'.glb'),c['joint_laxity'])
    kit_names=[m for k in kits.get(stem,{}).get('controls',{}).values() for m in k['morphs']]
-   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'),kit=kit_names)
+   report=verify(tmp/(stem+'.glb'),cap,args.demo,selected(c),level(c,cap),clips=list(clips),phone_action=c.get('phone_action'),kit=kit_names,camera_action=c.get('camera_action'))
    if c.get('assets'):
     fit=json.loads((tmp/'fit.json').read_text())
     if set(fit)!=set(report['external']):raise ValueError('Faltan recursos externos en GLB')
@@ -258,6 +266,10 @@ def main():
    report['hands']['warnings']=[w for clip in clips.values() for k in clip['keys'] for w in k.get('warnings',[])]
    report['clothes']={k:c[k] for k in GARMENTS}
    if c['phone']:report['smartphone']=dict(model=c['smartphone'],case_color=c.get('case_color',MODELS[c['smartphone']][1]))
+   if c.get('camera_action')=='shoot':
+    from camera_motion import check_export as camera_check
+    report['camera']=json.loads((tmp/'camera.json').read_text())
+    report['camera']['clips']=camera_check(tmp/(stem+'.glb'),report['camera'])
    if c.get('phone_action') in ('read','browse'):
     report['smartphone'].update(json.loads((tmp/'mobile.json').read_text()))
     from mobile_motion import check_export

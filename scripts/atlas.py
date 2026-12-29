@@ -3,8 +3,9 @@ from collections import defaultdict
 import numpy as np
 from PIL import Image, ImageDraw
 
-def project(parts, mats, back, resolution):
+def project(parts, mats, back, resolution, axis=1):
     # Supersample the projected faces. Depth sorting preserves details such as buckles.
+    # axis=1: vista de frente o de espalda (plano X-Z); axis=2: de arriba o de abajo (plano X-Y, la visera).
     faces=[]; colors=[]
     for key,vertices,indices in parts:
         v=np.asarray(vertices)
@@ -14,23 +15,50 @@ def project(parts, mats, back, resolution):
     points=np.concatenate(faces)
     normal=np.cross(points[:,1]-points[:,0],points[:,2]-points[:,0])
     normal/=np.maximum(np.linalg.norm(normal,axis=1,keepdims=True),1e-10)
-    normal[normal[:,1]*back<0]*=-1
-    shade=.75+.38*np.maximum(0,normal@np.array([-.33,.72*back,.61]))
+    normal[normal[:,axis]*back<0]*=-1
+    light=np.array([-.33,.72*back,.61]) if axis==1 else np.array([-.33,.61,.72*back])
+    shade=.75+.38*np.maximum(0,normal@light)
     rgb=np.clip(np.array(colors)*shade[:,None],0,255).astype('uint8')
-    pixels=points[:,:,[0,2]]
+    pixels=points[:,:,[0,2 if axis==1 else 1]]
     lo=pixels.min(axis=(0,1));hi=pixels.max(axis=(0,1))
     image=Image.new('RGBA',(resolution,resolution))
     draw=ImageDraw.Draw(image)
     xy=(pixels-lo)/(hi-lo)
     xy[:,:,1]=1-xy[:,:,1]
     xy=(xy*(resolution-1)).round().astype('int32').reshape(-1,6)
-    for i in np.argsort(points[:,:,1].mean(axis=1)*back):
+    for i in np.argsort(points[:,:,axis].mean(axis=1)*back):
         draw.polygon(xy[i].tolist(),fill=tuple(rgb[i]))
     return image,lo,hi,points.reshape(-1,3)
+
+def visor_sheet(lo,hi,cloud,back,medium):
+    """Lámina de la visera: sigue su contorno (borde de la copa a la punta) y su curva hacia abajo. Las UV son la
+    misma proyección de arriba (X-Y) que la imagen, así que la lámina se pinta tal como se ve desde arriba o abajo."""
+    nx,ny=(6,1) if medium else (4,1)
+    vertices=[];faces=[];uv=[]
+    span=(hi[0]-lo[0])
+    for i in range(nx+1):
+        u=(1-np.cos(np.pi*i/nx))/2
+        x=lo[0]+span*u
+        near=cloud[np.abs(cloud[:,0]-x)<max(.6,.07*span)]
+        if not len(near):near=cloud[np.argsort(np.abs(cloud[:,0]-x))[:8]]
+        y0,y1=near[:,1].min(),near[:,1].max()
+        for j in range(ny+1):
+            y=y0+(y1-y0)*j/ny
+            k=near[np.argsort(np.abs(near[:,1]-y))[:6]]
+            # cara de arriba a la altura de la tela de arriba, la de abajo a la del forro
+            z=k[:,2].max() if back>0 else k[:,2].min()
+            vertices.append([x,y,z]);uv.append([u,(y-lo[1])/(hi[1]-lo[1])])
+    for i in range(1,nx+1):
+        for j in range(1,ny+1):
+            a,b,c,d=(i-1)*(ny+1)+j-1,i*(ny+1)+j-1,i*(ny+1)+j,(i-1)*(ny+1)+j
+            # mismo sentido que el resto de los datos (export.py invierte las normales al crear la malla)
+            faces.append([a,b,c,d] if back>0 else [d,c,b,a])
+    return vertices,faces,np.array(uv)
 
 def sheet(area,lo,hi,cloud,back,medium,recipe):
     # Each patch is an open UV surface, without sides, hardware or interior.
     # Fit bands around the support to avoid floating transparent rectangles.
+    if area=='visor':return visor_sheet(lo,hi,cloud,back,medium)
     nx,ny=1,1
     if area=='crown':nx,ny=(5,4) if medium else (5,3)
     if area in ('sling','return','chain') or area.startswith(('strap','yoke','neck')):ny=7 if medium else 4
@@ -51,9 +79,11 @@ def sheet(area,lo,hi,cloud,back,medium,recipe):
             if area=='crown':
                 # Meet the opposite side at the silhouette without exposing hair.
                 radius=np.sqrt(max(0,1-(2*u-1)**2))
-                depth=1.5+.1*size+back*13.12*size*radius*np.sqrt(max(.0,1-v**4))
+                # Copa en cúpula (se estrecha desde la cinta hacia el botón), como una gorra. Con 1-v**4 los
+                # costados subían rectos hasta la mitad y la gorra se leía como un casco.
+                depth=1.5+.1*size+back*13.12*size*radius*np.sqrt(max(.0,1-v**3))
                 if v==1:depth=1.5+.1*size
-                x=(lo[0]+hi[0])/2+(x-(lo[0]+hi[0])/2)*1.08*np.sqrt(max(.005,1-v**4))
+                x=(lo[0]+hi[0])/2+(x-(lo[0]+hi[0])/2)*1.08*np.sqrt(max(.005,1-v**2))
             elif area=='pack':depth=-20.6+spine_offset(125,recipe)-7*(recipe['adiposity']-1)
             elif area=='case':depth=13.45
             elif area=='body':depth=cloud[:,1].min()+3.2      # cámara: delante del pecho, dentro de su silueta
@@ -129,16 +159,17 @@ def make_atlas(data,mats,mode,destination,recipe):
     result=[];mapping={}
     for entry in data:
         section=entry[0]
-        if section.startswith('ACC/'):groups[section].append(entry[1:])
+        # La cámara queda en 3D en todos los niveles (como los lentes): se ve de perfil y viaja al ojo en Tomar_foto.
+        if section.startswith('ACC/') and not section.startswith('ACC/camera/'):groups[section].append(entry[1:])
         else:result.append(entry)
     medium=mode=='medium'
     tile=512 if medium else 256
-    slots=sum(2 if s.endswith('/crown') else 1 for s in groups)
+    slots=sum(2 if s.endswith(('/crown','/visor')) else 1 for s in groups)
     columns=5 if slots>16 else 4 if len(groups)>3 else 2   # 5x5 solo si los 16 casilleros no alcanzan
     atlas=Image.new('RGBA',(tile*columns,)*2)
     for section,parts in groups.items():
         area=section.split('/')[-1]
-        views=[1,-1] if area=='crown' else [-1] if area in ('pack','return') or area.startswith('yoke') else [1]
+        views=[1,-1] if area in ('crown','visor') else [-1] if area in ('pack','return') or area.startswith('yoke') else [1]
         for back in views:
             slot=len(mapping)
             if slot>=columns**2:raise ValueError('Atlas lleno')
@@ -149,8 +180,24 @@ def make_atlas(data,mats,mode,destination,recipe):
             elif area=='dial':
                 image,verts,faces,uv=watch_patch(parts,mats,recipe,medium,2*tile)
             else:
-                image,lo,hi,cloud=project(parts,mats,back,2*tile)
+                image,lo,hi,cloud=project(parts,mats,back,2*tile,2 if area=='visor' else 1)
                 verts,faces,uv=sheet(area,lo,hi,cloud,back,medium,recipe)
+            if area=='visor':
+                # La lámina sigue el contorno: sin huecos transparentes en sus bordes al reducir la imagen.
+                pixels=np.asarray(image).copy()
+                for c in range(pixels.shape[1]):
+                    # por columna primero: el hueco entre la copa y la raíz de la visera toma el color de la raíz
+                    col=pixels[:,c];good=np.flatnonzero(col[:,3]>127)
+                    if len(good):
+                        idx=good[np.abs(np.arange(len(col))[:,None]-good[None,:]).argmin(1)]
+                        col[:]=col[idx]
+                full=[r for r in range(len(pixels)) if (pixels[r,:,3]>127).any()]
+                for r in range(len(pixels)):
+                    row=pixels[r] if r in full else pixels[min(full,key=lambda f:abs(f-r))].copy()
+                    good=np.flatnonzero(row[:,3]>127)
+                    row[:good[0]]=row[good[0]];row[good[-1]+1:]=row[good[-1]]
+                    row[:,3]=255;pixels[r]=row
+                image=Image.fromarray(pixels)
             if area=='crown':
                 # Wrap the opaque crown over a curved UV strip. Transparent space
                 # outside the projected outline must not open a seam at the temples.
