@@ -55,3 +55,15 @@ def pigment(t, f, skin, upper):
         0.014 * np.sin(129 * t + 1.8 * f) * np.sin(57 * t - 2 * f) * np.sin(np.pi * f)
     )
     return np.clip(color * (1 - contact - corners + grain)[:, None], 0, 1)
+
+
+def compact_uv(size, strip, upper):
+    """Fit two continuous lip grids beside the eyes on small NPC atlases."""
+    # The eye tiles fill the first four strip heights. Leave four pixels
+    # around each grid, including on the side next to the eye texture.
+    t, f = parameters()
+    width = (size - 4 * strip) // 2
+    left = 4 * strip + (0 if upper else width)
+    u = left + 4 + (width - 8) * (1 + t) / 2
+    v = size - strip + 4 + (strip - 8) * f
+    return np.column_stack((u.ravel(), v.ravel())) / size

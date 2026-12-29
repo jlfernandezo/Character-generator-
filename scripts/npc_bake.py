@@ -237,6 +237,12 @@ if eye_panel is not None:
         if ob == eye_panel:
             for loop in ob.data.loops:
                 layer[loop.index].uv = eye_uv[loop.vertex_index]
+        elif SIZE <= 1024 and os.path.exists('portrait.npz') and key(ob)[1] in ('Labio','Bermellón'):
+            # Small smart-projected islands can be narrower than a texel.
+            import mh_mouth
+            lip_uv = mh_mouth.compact_uv(SIZE, strip, key(ob)[1]=='Labio')
+            for loop in ob.data.loops:
+                layer[loop.index].uv = lip_uv[loop.vertex_index]
         else:
             for item in layer:
                 item.uv.y *= 1-(strip+4)/SIZE

@@ -269,3 +269,19 @@ class Portrait(unittest.TestCase):
                 np.linalg.norm(color[-1] - skin), np.linalg.norm(color[2] - skin)
             )
             self.assertTrue(np.all((color >= 0) & (color <= 1)))
+
+    def test_small_atlas_lips_are_separate_from_eye_tiles(self):
+        import mh_mouth
+
+        for size in (512, 1024):
+            strip, width, _, _ = npc_eyes.layout(size)
+            top, bottom = [
+                mh_mouth.compact_uv(size, strip, upper) * size
+                for upper in (True, False)
+            ]
+            self.assertGreaterEqual(top[:, 0].min(), width * 2 + 4)
+            self.assertGreaterEqual(bottom[:, 0].min() - top[:, 0].max(), 8)
+            self.assertLessEqual(bottom[:, 0].max(), size - 4)
+            for patch_uv in (top, bottom):
+                self.assertGreaterEqual(patch_uv[:, 1].min(), size - strip + 4)
+                self.assertLessEqual(patch_uv[:, 1].max(), size - 4)
