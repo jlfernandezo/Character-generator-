@@ -361,6 +361,10 @@ HAIR = ('Cabello', 'Mechones', 'Castaño', 'Barba', 'Bigote', 'Vello', 'Puntas')
 SHINY = ('Esclerótica', 'Avellana', 'Limbo', 'Miel', 'Pupila', 'Menisco', 'Reflejo', 'Móvil', 'Acero', 'Esfera', 'Vidrio', 'Corozo', 'Montura')
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from textile_finish import gloss_limit, is_fabric
+
+
 def emission(mat):
     tree = mat.node_tree
     if tree.get('npc_emission'):
@@ -378,6 +382,7 @@ def emission(mat):
     shiny = any(k in name for k in SHINY)
     skin = any(k in name for k in SKIN)
     hair = any(k in name for k in HAIR)
+    textile = RIG and is_fabric(name)
     colour = source
     if not shiny:
         geo = nodes.new('ShaderNodeNewGeometry')
@@ -386,7 +391,7 @@ def emission(mat):
         curve = nodes.new('ShaderNodeMapRange')
         curve.inputs['From Min'].default_value = .44
         curve.inputs['From Max'].default_value = .56
-        amount = .06 if skin else (.1 if hair else .15)
+        amount = .31 if textile else .06 if skin else (.1 if hair else .15)
         curve.inputs['To Min'].default_value = 1-amount
         curve.inputs['To Max'].default_value = 1+amount*.55
         link(geo.outputs['Pointiness'], curve.inputs['Value'])
@@ -405,16 +410,24 @@ def emission(mat):
         mottle.inputs['Detail'].default_value = 5
         link(coords.outputs['Object'], mottle.inputs['Vector'])
         slow = nodes.new('ShaderNodeMapRange')
-        spread = .025 if skin else .07
+        spread = .19 if textile else .025 if skin else .07
         slow.inputs['To Min'].default_value = 1-spread
         slow.inputs['To Max'].default_value = 1+spread
         link(mottle.outputs['Fac'], slow.inputs['Value'])
         grain = nodes.new('ShaderNodeTexNoise')
         grain.inputs['Scale'].default_value = 260 if hair else 140
         grain.inputs['Detail'].default_value = 2
-        link(coords.outputs['Object'], grain.inputs['Vector'])
+        # Brushed fibres in object space continue across UV islands.
+        fibre = coords.outputs['Object']
+        if textile:
+            stretch = nodes.new('ShaderNodeVectorMath')
+            stretch.operation = 'MULTIPLY'
+            stretch.inputs[1].default_value = (.9, .9, .32)
+            link(fibre, stretch.inputs[0])
+            fibre = stretch.outputs[0]
+        link(fibre, grain.inputs['Vector'])
         fine = nodes.new('ShaderNodeMapRange')
-        spread = 0 if skin else .07
+        spread = .32 if textile else 0 if skin else .07
         fine.inputs['To Min'].default_value = 1-spread
         fine.inputs['To Max'].default_value = 1+spread
         link(grain.outputs['Fac'], fine.inputs['Value'])
@@ -603,6 +616,10 @@ colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
 orm[:, 0] = .25+.75*ao
 orm[:, 1] = np.clip(pixels(rough)[:, 0], .3, 1)
+if RIG:
+    # Keep skin highlights broad and give woven surfaces a matte response.
+    matte = 1-mask(lambda o: gloss_limit(key(o)[1]))
+    orm[:, 1] = np.maximum(orm[:, 1], matte)
 orm[:, 2] = 0
 packed = image('NPC orm', (1, 1, 0, 1), True)
 packed.pixels.foreach_set(orm.ravel())
