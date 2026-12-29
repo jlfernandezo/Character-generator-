@@ -180,7 +180,12 @@ def main():
    locked={key for key in CONTROLS if getattr(args,key,None) is not None}|({'face_shape'} if args.face_shape else set())
    front=json.loads(args.fit_face.read_text(encoding='utf8'))
    if isinstance(front,dict) and front.get('yaw',0):raise ValueError('--fit-face requiere una vista frontal')
-   c,fit_report=fit(c,front,locked)
+   if isinstance(front,dict) and 'scan' in front:
+    if args.fit_views:raise ValueError('No mezcles --more con --fit-views')
+    from face_scan import apply_scan
+    c,fit_report=apply_scan(c,front,locked)
+   else:
+    c,fit_report=fit(c,front,locked)
    if args.fit_views:
     import multiview
     refs=[json.loads(path.read_text(encoding='utf8')) for path in args.fit_views]
