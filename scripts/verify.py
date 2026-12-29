@@ -30,7 +30,7 @@ def measure_rest(joints, stature, phone=False):
  return {k:round(float(v),2) for k,v in dict(upper_arm=upper,forearm=lower,thigh=thigh,
          shin=shin,hip_height=joints['Hips'][1],wrist_height=joints['LeftHand'][1]).items()}
 
-def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()):
+def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=(),camera_action=None):
  raw=path.read_bytes()
  magic,ver,size,n,kind=struct.unpack_from('<4s4I',raw)
  if (magic,ver,size,kind)!=(b'glTF',2,len(raw),0x4E4F534A):raise ValueError('Cabecera GLB')
@@ -97,12 +97,12 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
     _,item,bone,area=node['name'].split('/',3)
     areas.add((item,area.split('_')[0].split(' ')[0]))
     used={nodes[joints[k]]['name'] for k in np.unique(j[w>0])}
-    check(used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
-    amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' else 'texture'))
+    check(used<={bone,"Camera"} if item=="camera" else used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
+    amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' or item=='camera' else 'texture'))
     amount['triangles']+=len(ix)//3
     mat=doc['materials'][p['material']]
     tex=mat['pbrMetallicRoughness'].get('baseColorTexture')
-    if level!='high':
+    if level!='high' and item!='camera':
      check(tex is not None and 'TEXCOORD_0' in at,'falta textura '+item)
      uv=acc(at['TEXCOORD_0'])
      check(len(uv)==len(v) and np.isfinite(uv).all() and uv.min()>=0 and uv.max()<=1 and np.ptp(uv,axis=0).min()>0,'UV inválidas')
@@ -114,7 +114,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
  check(len(groom_sources)<=1 and not groom_sources.intersection(atlas_sources),'atlas de vello')
  check(0<total<=cap,'presupuesto excedido '+str(total))
  face_bones=('Jaw','LeftEye','RightEye');rigged=any(b in hierarchy for b in face_bones)
- check(len(hierarchy)==(56 if rigged else 53) and hierarchy.get('Hips')=='Root' and hierarchy.get('Head')=='Neck','jerarquía')
+ check(len(hierarchy)==(56 if rigged else 53)+('Camera' in hierarchy) and hierarchy.get('Hips')=='Root' and hierarchy.get('Head')=='Neck','jerarquía')
  if rigged:
   check(all(hierarchy.get(b)=='Head' for b in face_bones),'huesos faciales bajo Head')
   skin=morphs.get('01 Rostro · Piel',[])
@@ -132,10 +132,11 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
  expected={'pose_'+c for c in clips}|({'Prueba_movimiento'} if demo else set())
  mobile={'read':'Leer_telefono','browse':'Usar_telefono'}.get(phone_action)
  if mobile:expected.add(mobile)
+ if camera_action=='shoot':expected.add('Tomar_foto')
  check(names==expected,'clips distintos de lo pedido '+str(sorted(names)))
  for animation in doc.get('animations',[]):
   # The phone action has its own channel and duration checks in mobile_motion.
-  if mobile and animation.get('name')==mobile:continue
+  if mobile and animation.get('name')==mobile or animation.get('name')=='Tomar_foto':continue
   if animation.get('name')!='Prueba_movimiento':
    targets={nodes[ch['target']['node']]['name'] for ch in animation['channels']}
    check({'LeftIndexProximal','RightIndexProximal','LeftHand','RightThumbDistal'}<=targets,'clip de mano incompleto '+animation['name'])
@@ -148,7 +149,8 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
   check({'Head','LeftLowerArm','RightLowerLeg'}<=moving and indices & moving,'clip sin movimiento')
  if items is not None:
   check(set(items)==set(accessories),'accesorios distintos de la receta')
-  if items and level!='high':
+  atlas_items=[i for i in (items or []) if i!='camera']      # la cámara no va al atlas
+  if atlas_items and level!='high':
    check(len(atlas_sources)==1 and (external or len(doc.get('images',[]))==1+len(groom_sources)+len(skin_sources)),'debe haber un solo atlas')
    view=doc['bufferViews'][doc['images'][next(iter(atlas_sources))]['bufferView']]
    start=28+n+view.get('byteOffset',0)
@@ -156,10 +158,10 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
    check(image[:8]==b'\x89PNG\r\n\x1a\n','atlas no integrado')
    width,height=struct.unpack_from('>II',image,16)
    visor=('cap','visor') in areas                      # los GLB anteriores a la visera propia no la traen
-   groups=sum(dict(cap=1+visor,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3,camera=3)[item] for item in items)
-   slots=groups+('cap' in items)*(1+visor)             # copa (y visera) de la gorra: dos casilleros cada una
+   groups=sum(dict(cap=1+visor,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3)[item] for item in atlas_items)
+   slots=groups+('cap' in atlas_items)*(1+visor)       # copa (y visera) de la gorra: dos casilleros cada una
    expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if groups>3 else 2)
    check(width==height==expected,'resolución de atlas incorrecta')
   for name,info in accessories.items():
-   check(info['triangles']>20 if level=='high' else info['triangles']<=80+48*(name=='cap'),'geometría de accesorio '+name)
+   check(info['triangles']>20 if level=='high' or name=='camera' else info['triangles']<=80+48*(name=='cap'),'geometría de accesorio '+name)
  return dict(external=external,anatomy_cm=anatomy,file=path.name,detail=level,accessories=accessories,limit=cap,triangles=total,vertices=vertices,max_error=maxerr,hierarchy=hierarchy,moving=sorted(moving),morphs=morphs)
