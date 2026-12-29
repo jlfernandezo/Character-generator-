@@ -393,6 +393,9 @@ Los lentes, los audífonos, la mascarilla, la bufanda y el chaleco reflectante n
 | `--mask` | Mascarilla tensa sobre nariz, labios y mentón, con elásticos a las orejas. Se separa más si hay barba según `beard_volume` | `--mask-color` |
 | `--scarf` | Bufanda de dos vueltas sobre lo que lleve el cuello (cuello de camisa, capucha, cuello alto o abrigo) y una punta sobre el pecho | `--scarf-color` |
 | `--vest` | Chaleco reflectante de alta visibilidad sobre la ropa del torso (camisa, polera, sobrecamisa, bomber o abrigo) | `--vest-color` |
+| `--backpack-color`, `--purse-color`, `--bag-color` | Color de la mochila, la cartera y el bolso de mano (refuerzos y ribetes en el mismo tono, más claro u oscuro). Por omisión, índigo, burdeos y salvia | RRGGBB |
+| `--cap-color`, `--no-cap-badge` | Color de la gorra y gorra lisa, sin el emblema bordado del frente | RRGGBB |
+| `--no-bag-badge` | Bolso de mano liso, sin el círculo con la V a cada lado | |
 
 Lentes, audífonos y mascarilla pertenecen a la cabeza y se pesan a `Head`. Con `--face-rig basic` la mascarilla no sigue la mandíbula al abrir la boca. La bufanda se deforma como el torso de las prendas y sigue la contextura.
 
@@ -460,6 +463,7 @@ Para crear otro pasajero con dos niveles de detalle, elegir una plantilla y espe
 
 ```bash
 python scripts/create.py --out salida-nico --preset leo --name Nico --no-beard --cut short --triangles 60000 15000
+# --cut admite swept, short, ponytail, bald y bob (melena a la altura de la mandíbula, sin gorra ni audífonos)
 ```
 
 El mínimo automático es de 10.000 triángulos por personaje, o 4.000 con `--npc`. Cada nivel se entrega como archivo independiente. La jerarquía de huesos se mantiene, aunque la topología cambia. Para multitudes, evaluar también la cantidad de materiales y llamadas de dibujo en el motor.

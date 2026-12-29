@@ -137,6 +137,8 @@ if cap<32000:
  for i,(ob,s,k) in enumerate(parts):
   if s.startswith('03') and k=='Cabello':priorities[i]=2.55
   if s.startswith('01') and k=='Piel':priorities[i]=1.15
+  # Enough rings for the neck to bend smoothly between the shoulders and the nape (two were left).
+  if s.startswith('04') and k=='Piel':priorities[i]=1.6
   if s.startswith('10') and k=='Piel':priorities[i]=.21
   if s.startswith('06') and k=='Sarga verde petróleo':priorities[i]=2.1
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8

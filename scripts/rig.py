@@ -64,11 +64,20 @@ def weights(section,points,bones):
             blend=ramp((z-99)/32)
             return {'Hips':1-blend,'Chest':blend}
         return {section.split('/')[2]:one}
-    if prefix in ['01','02','03','12']:
+    if prefix in ['01','02','03','04']:
+        # The nape of the skull (with its hair) lies on the neck tube, below the Head joint. Both take the same
+        # blend into Head behind the neck, slower than in front: rigid on Head, the skull's lower edge lifted off
+        # the neck when the head bent forward and opened a step at the nape. In front the jaw and the chin stay on
+        # the head and the throat, hidden under them, keeps its short blend.
+        back=ramp((4-y)/4)
+        nape=ramp((z-152)/12)
+        if prefix=='04':
+            a=ramp((z-145)/6);head=ramp((z-152)/7)*(1-back)+nape*back
+            return {'UpperChest':1-a,'Neck':a-head,'Head':head}
+        head=1-back+nape*back
+        return {'Neck':1-head,'Head':head}
+    if prefix=='12':
         return {'Head':one}
-    if prefix=='04':
-        a=ramp((z-145)/6);b=ramp((z-152)/7)
-        return {'UpperChest':1-a,'Neck':a-b,'Head':b}
     if section in ('07 Falda','06 Abrigo'):
         # A continuous panel follows each leg near its side. The centre blends
         # across the legs. Knee, hip and spine transitions never overlap.

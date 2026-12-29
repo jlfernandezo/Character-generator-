@@ -226,6 +226,82 @@ def coverage():
 USED = coverage()
 
 
+# Head and neck skin are two closed meshes that cross at the nape (and under the jaw), the skull at some 45
+# degrees to the neck. Each side kept its own normals, the occlusion of the crossing went into the colour and the
+# projected normals redrew the corner: from behind the nape showed a hard line with a pale band above it. Near the
+# crossing the normals of both sides turn to their average, so the shading runs on across it, and the normal map and
+# the occlusion of the other side stays out (the occlusion is baked again for each, without the other).
+SEAM = .025*height/1.75
+seam = {}
+
+
+def blend_seam(a, b):
+    from mathutils.bvhtree import BVHTree
+    from mathutils.interpolate import poly_3d_calc
+
+    def world(ob):
+        m = ob.matrix_world
+        n3 = m.to_3x3().inverted().transposed()
+        return [m @ v.co for v in ob.data.vertices], [(n3 @ v.normal).normalized() for v in ob.data.vertices]
+    (ca, na), (cb, nb) = world(a), world(b)
+    # Only the part of b outside a meets it at the crossing: the top of the neck tube inside the skull lies a
+    # couple of centimetres under the cheeks and must not touch them.
+    inside = BVHTree.FromPolygons(ca, [tuple(p.vertices) for p in a.data.polygons])
+    out_b = []
+    for q in cb:
+        loc, normal, _, _ = inside.find_nearest(q)
+        out_b.append(loc is None or (q-loc).dot(normal) > 0)
+    faces = [p for p in b.data.polygons if any(out_b[j] for j in p.vertices)]
+    if not faces:
+        return np.zeros(len(ca)), na
+    tree = BVHTree.FromPolygons(cb, [tuple(p.vertices) for p in faces])
+    w = np.zeros(len(ca))
+    out = []
+    for i, (p, n) in enumerate(zip(ca, na)):
+        hit = tree.find_nearest(p, SEAM)
+        if hit[0] is None:
+            out.append(n)
+            continue
+        poly = faces[hit[2]].vertices
+        f = poly_3d_calc([cb[j] for j in poly], hit[0])
+        other = sum((nb[j]*x for j, x in zip(poly, f)), Vector()).normalized()
+        w[i] = 1-(hit[3]/SEAM)**2
+        mid = (n+other).normalized() if (n+other).length > 1e-6 else n
+        out.append(n.lerp(mid, w[i]).normalized())
+    return w, out
+
+
+def mark_seam(objs):
+    """Weight of the crossing on the head and neck skin of objs, as the vertex attribute 'costura' (read by the
+    colour bake). Returns {piece: (weights, blended normals)}."""
+    head = [o for o in objs if key(o) == ('01 Rostro', 'Piel')]
+    neck = [o for o in objs if key(o) == ('04 Cuello', 'Piel')]
+    if len(head) != 1 or len(neck) != 1:
+        return {}
+    # Both sides are measured before either one changes.
+    done = {ob: blend_seam(ob, other) for ob, other in ((head[0], neck[0]), (neck[0], head[0]))}
+    print('costura cabeza-cuello:', {ob.name: int((w > 0).sum()) for ob, (w, _) in done.items()})
+    for ob, (w, _) in done.items():
+        attr = ob.data.attributes.get('costura') or ob.data.attributes.new('costura', 'FLOAT', 'POINT')
+        attr.data.foreach_set('value', w.astype(np.float32))
+    return done
+
+
+for ob, (w, normals) in mark_seam(pieces).items():
+    inv = ob.matrix_world.to_3x3().transposed()
+    ob.data.normals_split_custom_set_from_vertices([(inv @ n).normalized() for n in normals])
+    seam[ob.name] = w
+mark_seam(high)
+
+
+def seam_faces(ob):
+    """1 away from the head-neck crossing, down to 0 on it."""
+    w = seam.get(ob.name)
+    if w is None:
+        return 1
+    return np.array([1-np.mean([w[j] for j in p.vertices]) for p in ob.data.polygons])
+
+
 def pixels(img):
     a = np.empty(SIZE*SIZE*4, np.float32)
     img.pixels.foreach_get(a)
@@ -312,6 +388,16 @@ def emission(mat):
         curve.inputs['To Min'].default_value = 1-amount
         curve.inputs['To Max'].default_value = 1+amount*.55
         link(geo.outputs['Pointiness'], curve.inputs['Value'])
+        if skin:
+            # The rim where the skull meets the neck is no ridge of the skin (see mark_seam): no curvature there.
+            seam_at = nodes.new('ShaderNodeAttribute')
+            seam_at.attribute_name = 'costura'
+            flat = nodes.new('ShaderNodeMix')
+            flat.data_type = 'FLOAT'
+            link(seam_at.outputs['Fac'], flat.inputs['Factor'])
+            link(curve.outputs[0], flat.inputs['A'])
+            flat.inputs['B'].default_value = 1
+            curve = flat
         mottle = nodes.new('ShaderNodeTexNoise')
         mottle.inputs['Scale'].default_value = 7 if skin else 11
         mottle.inputs['Detail'].default_value = 5
@@ -400,6 +486,18 @@ sc.cycles.samples = 48
 occlusion = image('NPC oclusión', (1, 1, 1, 1), True)
 target(occlusion)
 run('AO', skip=frames)
+# Head and neck must not shade each other where they cross (see mark_seam): the occlusion of each one is baked again
+# with the other one hidden. Hair, collar and the rest still shade them.
+pair = [o for o in pieces if o.name in seam]
+if len(pair) == 2:
+    bake.use_selected_to_active = False
+    for ob in pair:
+        for o in pair:
+            o.hide_render = o is not ob
+        select([ob], ob)
+        bpy.ops.object.bake(type='AO', use_clear=False)
+    for o in pair:
+        o.hide_render = False
 sc.cycles.samples = 1
 
 
@@ -485,7 +583,7 @@ colour.pixels.foreach_set(blend.ravel())
 weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), lids)
 # Hair locks are thin two-sided strips: the projection can land on their back face and
 # invert the normal. Their shading comes from the hair cards, not from a normal map.
-relief = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids)
+relief = np.minimum(np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids), mask(seam_faces))
 flat_normal = pixels(normal)
 flat_normal[:, :3] = flat_normal[:, :3]*relief[:, None]+np.array([.5, .5, 1])*(1-relief[:, None])
 normal.pixels.foreach_set(flat_normal.ravel())

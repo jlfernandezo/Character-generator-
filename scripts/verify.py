@@ -45,7 +45,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
  check(not any('uri' in r for field in ['buffers','images'] for r in doc.get(field,[])),'recurso externo')
  parents={j:i for i,node in enumerate(nodes) for j in node.get('children',[])}
  external={};atlas_sources=set();groom_sources=set();skin_sources=set()
- accessories={};anchors={};stature=0;soles=[]
+ accessories={};anchors={};stature=0;soles=[];areas=set()
  total=0;hierarchy={};influenced=set();maxerr=0;vertices=0;morphs={}
  for node in nodes:
   if 'mesh' not in node:continue
@@ -95,6 +95,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
     check(len(coords)==len(v) and np.isfinite(coords).all() and coords.min()>=0 and coords.max()<=1,'UV de vello')
    if node['name'].startswith('ACC/'):
     _,item,bone,area=node['name'].split('/',3)
+    areas.add((item,area.split('_')[0].split(' ')[0]))
     used={nodes[joints[k]]['name'] for k in np.unique(j[w>0])}
     check(used==({bone,"Hips"} if item=="purse" and bone=="Chest" else {bone}),'hueso de accesorio '+item)
     amount=accessories.setdefault(item,dict(triangles=0,mode='mesh' if level=='high' else 'texture'))
@@ -154,10 +155,11 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
    image=raw[start:start+view['byteLength']]
    check(image[:8]==b'\x89PNG\r\n\x1a\n','atlas no integrado')
    width,height=struct.unpack_from('>II',image,16)
-   groups=sum(dict(cap=1,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3,camera=3)[item] for item in items)
-   slots=groups+('cap' in items)                       # la gorra ocupa dos casilleros (frente y espalda)
+   visor=('cap','visor') in areas                      # los GLB anteriores a la visera propia no la traen
+   groups=sum(dict(cap=1+visor,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3,camera=3)[item] for item in items)
+   slots=groups+('cap' in items)*(1+visor)             # copa (y visera) de la gorra: dos casilleros cada una
    expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if groups>3 else 2)
    check(width==height==expected,'resolución de atlas incorrecta')
   for name,info in accessories.items():
-   check(info['triangles']>20 if level=='high' else info['triangles']<=80,'geometría de accesorio '+name)
+   check(info['triangles']>20 if level=='high' else info['triangles']<=80+48*(name=='cap'),'geometría de accesorio '+name)
  return dict(external=external,anatomy_cm=anatomy,file=path.name,detail=level,accessories=accessories,limit=cap,triangles=total,vertices=vertices,max_error=maxerr,hierarchy=hierarchy,moving=sorted(moving),morphs=morphs)
