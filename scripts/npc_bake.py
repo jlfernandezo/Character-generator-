@@ -273,6 +273,14 @@ def blend_seam(a, b):
     return w, out
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import elbow_seams
+
+
+def elbow_pairs(objs):
+    return elbow_seams.pairs({key(ob): ob for ob in objs})
+
+
 def mark_seam(objs):
     """Weight of the crossing on the head and neck skin of objs, as the vertex attribute 'costura' (read by the
     colour bake). Returns {piece: (weights, blended normals)}."""
@@ -282,7 +290,10 @@ def mark_seam(objs):
         return {}
     # Both sides are measured before either one changes.
     done = {ob: blend_seam(ob, other) for ob, other in ((head[0], neck[0]), (neck[0], head[0]))}
-    print('costura cabeza-cuello:', {ob.name: int((w > 0).sum()) for ob, (w, _) in done.items()})
+    for upper, lower in elbow_pairs(objs):
+        done[upper] = blend_seam(upper, lower)
+        done[lower] = blend_seam(lower, upper)
+    print('costuras:', {ob.name: int((w > 0).sum()) for ob, (w, _) in done.items()})
     for ob, (w, _) in done.items():
         attr = ob.data.attributes.get('costura') or ob.data.attributes.new('costura', 'FLOAT', 'POINT')
         attr.data.foreach_set('value', w.astype(np.float32))
@@ -390,7 +401,7 @@ def emission(mat):
         curve.inputs['To Min'].default_value = 1-amount
         curve.inputs['To Max'].default_value = 1+amount*.55
         link(geo.outputs['Pointiness'], curve.inputs['Value'])
-        if skin:
+        if skin or any(k in name for k in ("Algodón", "Sarga")):
             # The rim where the skull meets the neck is no ridge of the skin (see mark_seam): no curvature there.
             seam_at = nodes.new('ShaderNodeAttribute')
             seam_at.attribute_name = 'costura'
@@ -495,8 +506,12 @@ target(occlusion)
 run('AO', skip=frames)
 # Head and neck must not shade each other where they cross (see mark_seam): the occlusion of each one is baked again
 # with the other one hidden. Hair, collar and the rest still shade them.
-pair = [o for o in pieces if o.name in seam]
-if len(pair) == 2:
+# Keep all unrelated occluders, including the cuff and any accessories.
+pairs = list(elbow_pairs(pieces))
+neck_pair = [o for o in pieces if o.name in seam and key(o)[0][:2] in ('01', '04')]
+if len(neck_pair) == 2:
+    pairs.append(neck_pair)
+for pair in pairs:
     bake.use_selected_to_active = False
     for ob in pair:
         for o in pair:
