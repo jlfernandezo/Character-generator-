@@ -160,6 +160,9 @@ if preview:
    ob.vertex_groups.new(name='protect').add(front,.32,'REPLACE')
   if static_eyes and k=='Avellana':
    ob['npc_eye_rgb']=color(recipe['eyes'])[:3]
+   if not Path('photo.flag').exists():
+    ob['npc_skin_rgb']=color(recipe['skin'])[:3]
+    ob['npc_skin_seed']=str(recipe['seed'])
    ob['npc_iris']=recipe['iris_size']
    ob['npc_pupil']=recipe['pupil_size']
   if s.startswith('10 Antebrazos') and k=='Piel':

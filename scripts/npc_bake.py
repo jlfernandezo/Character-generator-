@@ -616,7 +616,7 @@ weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o
 relief = np.minimum(np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids), mask(seam_faces))
 flat_normal = pixels(normal)
 flat_normal[:, :3] = flat_normal[:, :3]*relief[:, None]+np.array([.5, .5, 1])*(1-relief[:, None])
-normal.pixels.foreach_set(flat_normal.ravel())
+skin_roughness = np.clip(pixels(rough)[:, 0], .3, 1)
 ao = np.clip(pixels(occlusion)[:, 0], 0, 1)
 ao = 1-(1-ao)*weight
 albedo = pixels(colour)
@@ -630,13 +630,21 @@ if eye_panel is not None:
     loop_xyz = positions(face)[[loop.vertex_index for loop in mesh.loops]]
     loop_uv = np.array([item.uv for item in mesh.uv_layers['NPC'].data])
     triangles = np.array([tuple(t.loops) for t in mesh.loop_triangles])
+    if 'npc_skin_rgb' in eye_panel:
+        import npc_skin
+        covered = npc_skin.finish(SIZE, loop_xyz, loop_uv, triangles, positions(eye_panel),
+                        albedo, flat_normal, skin_roughness, eye_panel['npc_skin_rgb'],
+                        int(eye_panel['npc_skin_seed']))
     npc_eyes.shade_skin(albedo.reshape(SIZE, SIZE, 4), loop_xyz, loop_uv,
                         triangles, positions(eye_panel))
+    if 'npc_skin_rgb' in eye_panel:
+        npc_skin.extend(SIZE, covered, albedo, flat_normal, skin_roughness)
     npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
+normal.pixels.foreach_set(flat_normal.ravel())
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
 orm[:, 0] = .25+.75*ao
-orm[:, 1] = np.clip(pixels(rough)[:, 0], .3, 1)
+orm[:, 1] = skin_roughness
 orm[:, 2] = 0
 packed = image('NPC orm', (1, 1, 0, 1), True)
 packed.pixels.foreach_set(orm.ravel())

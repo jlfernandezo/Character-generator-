@@ -1,8 +1,18 @@
 # SMS2 · Rostros para primeros planos
 
-Prueba opcional del PR #45. La comparación usa los GLB NPC de `main` en `f342f25` y los de esta rama, sin las otras propuestas. La misma cámara ortográfica e iluminación se mantienen en cada par. El render se calcula a partir de las mallas y los mapas de color, normales y ORM. No se ha probado dentro del simulador.
+Prueba opcional del PR #45. La misma cámara ortográfica e iluminación se mantienen en cada par. El render se calcula a partir de las mallas y los mapas de color, normales y ORM. No se ha probado dentro del simulador.
 
-## Rostro
+## Piel · cambio desde la revisión anterior
+
+A la izquierda se ve el rostro de `d8b3ea0` y a la derecha el nuevo horneado. El color parte del tono de la receta. Las variaciones de pigmento y el relieve fino se calculan sobre la superficie del rostro con la semilla del personaje. Las mejillas son más mates que la frente y la nariz. El efecto disminuye hacia el cuello y el cuero cabelludo. La opción de piel fotográfica queda fuera de este ajuste.
+
+![Catalina · Comparación de piel](31-piel.jpg)
+
+![Manuel · Comparación de piel](21-piel.jpg)
+
+## Rostro · comparación completa con main
+
+En las siguientes vistas se comparan los GLB NPC de `main` en `f342f25` con esta rama, sin las otras propuestas.
 
 El relieve del párpado se forma sobre la piel. Cada ojo usa una superficie curva que sigue la cara ya reducida y dos márgenes que definen la abertura. La pupila, las fibras del iris, la sombra superior y los puntos de luz se hornean en el atlas del cuerpo. El pliegue en la piel se pinta siguiendo los márgenes de cada ojo ya deformado por la receta. También se ajustan las cejas, la transición hacia las mejillas, la profundidad del labio y el perfil del mentón.
 
