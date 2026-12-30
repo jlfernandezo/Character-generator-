@@ -50,6 +50,9 @@ def morph(section, points, recipe):
         if tucked(recipe):
             # Pull the lower panels inside the waistband while retaining chest ease.
             q[:,:2]*=(1-.18*np.clip((106-z)/5,0,1))[:,None]
+        elif recipe.get('vest') and recipe['outer']=='none' and recipe['top']=='tee':
+            # Keep the tee tucked inside the vest below its lower reflective band.
+            q[:,:2]*=(1-.06*np.clip((105-z)/10,0,1))[:,None]
         elif recipe['outer']!='overshirt' or recipe['bottom']!='chinos':
             q[:,:2]*=(1+.084*gauss(93,6))[:,None]
     if group=='07' or section=='06 Abrigo':

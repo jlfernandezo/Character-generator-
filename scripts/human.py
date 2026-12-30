@@ -10,11 +10,14 @@ feminine=recipe['sex']=='female'
 natural=recipe.get('finish')=='natural'
 fine=budget>=80000
 medium_hair=budget>=24000
+import os
+close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget==14000
 if natural:
  brow_hair=mat('Cejas',recipe['hair'])
  whiskers=mat('Vello de barba',recipe['hair'])
  strands=mat('Hebras',recipe['hair'])
 basic=recipe.get('face_rig','none')=='basic'
+portrait_eye=close_preview and natural and not basic
 
 skin=mat('Piel','c48260',.53,0,.09); blush=mat('Pómulo','ba7255',.56,0,.08); crease=mat('Pliegues','985138')
 lip=mat('Labio','aa574a',.47);rose=mat('Bermellón','bc6759',.45)
@@ -40,11 +43,32 @@ def detail(x,z):
   y+=.29*g((u-4.85)/2.35)*g((z+5.35)/2.35)+.24*g(x/3.1)*g((z+7.85)/1.38)
   y-=.23*g((u-3.1)/1.9)*g((z-1.41)/.91)
   y+=.24*g(x/1.2)*g((z+3.23)/.86)-.17*g((u-1.71)/.38)*g((z+3.9)/.57)
+ if portrait_eye:
+  # Round the infraorbital transition and support the upper lid on the brow.
+  y+=.18*g((u-3.2)/1.65)*g((z+.8)/.68)-.13*g((u-3.25)/1.48)*g((z-.9)/.36)
+  y+=.17*g((u-4.25)/2.35)*g((z+3.9)/2.3)-.16*g((u-1.85)/.54)*g((z+4.2)/.82)
+  y-=.14*g(x/1.1)*g((z+3.2)/.87)
+  y+=.19*g(x/1.75)*g((z+8.38)/.59)-.39*g(x/2.95)*g((z+10.04)/1.4)
+  # A single continuous orbital surface. Fade the globe into the cheek,
+  # then form the upper lid fold in the skin instead of overlapping pieces.
+  dx=u-3.12
+  socket=g((dx/1.69)**2)*g((z-.04)/.91)
+  plane=8.12-.115*dx-.18*dx**2
+  y+=socket*(fc.eY(1,u,z)-plane+.15)
+  arc=.49-.18*(dx-.16)**2
+  y+=g((dx/1.57)**2)*(.105*g((z-arc-.13)/.21)-.105*g((z-arc-.42)/.16))
+ return y
+def facial_depth(x,z,y):
+ if recipe.get('makehuman'):
+  from mh_finish import facial_surface
+  return facial_surface(x,z,y+3.7)-3.7
  return y
 def front(x,z):
- w,c,d=np.moveaxis(prof(z),-1,0);return c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z)
+ w,c,d=np.moveaxis(prof(z),-1,0);return facial_depth(x,z,c+d*sqrt(clip(1-abs(x/w)**2.55,0,1))+detail(x,z))
 def skull(t,z):
  w,c,d=np.moveaxis(prof(z),-1,0);x=w*sin(t);y=c+d*np.where(cos(t)>0,sqrt(clip(1-abs(sin(t))**2.55,0,1)),cos(t))+detail(x,z)*smooth(cos(t)*4)
+ if recipe.get('makehuman'):
+  y+=smooth(cos(t)*3)*(facial_depth(x,z,y)-y)
  return xyz(x,y,z)
 if basic:
  # Full-density skin so the mouth opening exists at every LOD.
@@ -52,12 +76,22 @@ if basic:
  # The skin under each lid ring sinks out of the way: only the ring is seen there, in every pose.
  P[...,1]-=sum(fc.lid_sink(s,P[...,0],P[...,2]) for s in (1,-1))*(cos(T)>0)
  grid(skin,P,True,True,True,thin=False,drop=fc.mouth_hole(P[...,0],P[...,2],cos(T)>.3))
+elif portrait_eye:
+ # More samples in the front half of the head, especially across the nose and lips.
+ t=polar(82)[None,:]
+ grid(skin,skull(t-.37*sin(t),L(-11.8,11.65,67)[:,None]),True,True,True,resample=False)
 else:grid(skin,skull(polar(240)[None,:],L(-11.8,11.65,215)[:,None]),True,True,True)
 def on(x,z,off=.02):return xyz(x,front(x,z)+off,z)
 for s in [-1,1]:
  # nostrils, alar folds
- ball(ink,[s*.94,front(.94,-4.13)+.02,-4.13],[.395,.095,.145],rot(36,-s*14,-s*7))
- t=L(0,1,24);line(crease,on(s*(1.5+.32*sin(t*pi)), -3.39-1.07*t),[.004,.028,.006])
+ if recipe.get("makehuman"):
+  a,b=np.mgrid[-1:1:11j,-1:1:5j]
+  x=.935+.38*a
+  z=-4.205+.125*b*sqrt(1-.98*a*a)-.07*a
+  grid(ink,on(x*s,z,.055),False,False,s<0)
+ else:
+  ball(ink,[s*.94,front(.94,-4.13)+.02,-4.13],[.395,.095,.145],rot(36,-s*14,-s*7))
+  t=L(0,1,24);line(crease,on(s*(1.5+.32*sin(t*pi)), -3.39-1.07*t),[.004,.028,.006])
  # Keep ear vertices together for the same deformation as the earring anchor.
  ear_start={key:len(meshes[(geo.sec,key)][0]) if (geo.sec,key) in meshes else 0 for key in (skin,blush,crease)}
  # contoured ears
@@ -84,7 +118,19 @@ for s in [-1,1]:
  shines=[(-.21,.22,.061),(.12,-.16,.021)] if natural else [(-.19,.28,.081),(.16,-.17,.03)]
  def dome(r):
   return .018*g(r/.52) if natural else 0.
- if basic:
+ if portrait_eye:
+  import npc_eyes
+  x,z=npc_eyes.panel(s)
+  if recipe.get('makehuman'):
+   z=z*(1-.31*recipe.get('smile',0.))-.073*recipe.get('smile',0.)
+  y=front(x,z)+.06
+  grid(iris,xyz(x,y,z),False,False,s>0,resample=False)
+  if recipe.get('makehuman'):
+   root=xyz(x[-1],y[-1]+.22,z[-1]-.025)
+   t=L(0,1,len(root))
+   end=root+xyz(.21*s*t*t,.18+.17*t,.085+.40*sin(t*pi*.82))
+   groom.card(brow_hair,A([end,root]),'lash',s<0)
+ elif basic:
   # A real globe: a sphere turning on its own centre (the eye bone). The iris and pupil are concentric
   # discs on it, so they stay round in every gaze direction and the lids never cut into them; the sclera
   # runs far under the lids, so no gap opens when the eye turns.
@@ -122,14 +168,14 @@ for s in [-1,1]:
   for a,b,k,w in [(0,pi,lash,[.01,.05,.045,.018]),(pi,2*pi,blush,[.012,.025,.014])]:
    x,z=eye(L(a,b,38));tube(k,xyz(x,fc.gY(s,x,z)+fc.LID_EDGE-.01,z),A(w)*(.36 if natural else 1.),n=8)
   # No drawn crease line: the groove in the ring (fc._lid_y) shades the real lid crease.
- else:
+ elif not portrait_eye:
   x,z=eye(t);y=eY(x,z);f=L(0,1,15)[:,None];xx=x+s*.89*f*cos(t);zz=z+f*(.88*sin(t))
   yy=(1-smooth(f))*(y+.028)+smooth(f)*(front(xx,zz)-.055)+.13*sin(pi*f)+.067*g((f-.15)/.15)
   grid(skin,xyz(xx,yy,zz),True,False,s==-1)
   for a,b,k,w in [(0,pi,hair,[.012,.068,.057,.023]),(pi,2*pi,blush,[.019,.038,.021])]:
    x,z=eye(L(a,b,38));tube(k,xyz(x,eY(x,z)+.067,z),A(w)*(.4 if natural else 1.),n=8)
   t=L(.12,3.08,40);x,z=eye(t);x+=s*.46*cos(t);z+=(.48+1.65*(recipe["lid_crease"]-1))*sin(t);tube(crease,xyz(x,.43*eY(*eye(t))+.57*front(x,z)+.125,z),[.01,.036,.027,.007])
- if natural:
+ if natural and not portrait_eye:
   wet=mat('Menisco','b68068',.14)
   t=L(3.24,6.17,49 if fine else 27)
   x,z=eye(t)
@@ -150,7 +196,7 @@ for s in [-1,1]:
   t=L(0,1,24 if fine else 15 if medium_hair else 9)[None,:]
   x,z=brow(t)
   v=L(-1,1,6 if fine else 4 if medium_hair else 3)[:,None]
-  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(.9 if feminine else 1.12)
+  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.39 if portrait_eye else 1.)*(.9 if feminine else 1.12)
   z=z-v*half+s*.044*sin(4.2*t)
   groom.card(brow_hair,on(x,z,.053+.065*(1-v*v)), 'brow' if s==1 else 'brow2',s<0)
  else:
@@ -160,14 +206,26 @@ for s in [-1,1]:
 # lips
 t=L(-1,1,93)[None,:];f=L(0,1,14)[:,None];x=2.57*t
 z=fc.seam(t)
+if portrait_eye:
+ x=2.59*t
+ z=-6.64+.24*t**2+.045*g(t/.2)-.055*g((abs(t)-.53)/.37)+.038*t
 for up in [1,-1]:
+ if recipe.get('makehuman'):
+  import mh_mouth
+  grid(lip if up==1 else rose,mh_mouth.surface(front,up==1),False,False,up>0,resample=False)
+  continue
  dz=(1-t**2)*(.52+.21*g((abs(t)-.23)/.17) if up==1 else .78)
  zz=z+up*dz*f
  yy=front(x,zz)+(.27*(1-f)+.24*sin(pi*f))*(1-t**2)-.015
+ if portrait_eye:yy=front(x,zz)+(.16*(1-f)+.135*sin(pi*f))*(1-t**2)-.012
  grid(lip if up==1 else rose,xyz(x,yy,zz),False,False,up>0)
 if basic:
  # Two thin lip edges instead of one tube across the seam: each follows its own lip when the jaw opens.
  for up in (1,-1):tube(ink,on(.94*x,fc.seam(.94*t)+up*.03,.2*(1-t*t))[0],[.01,.02,.022,.018,.006],n=6)
+elif recipe.get('makehuman'):
+ # Both surfaces touch. Their shared shadow is baked directly into the atlas.
+ pass
+elif portrait_eye:tube(ink,on(x,z,.181*(1-t*t))[0],[.007,.022,.027,.021,.006],n=6)
 else:tube(ink,on(x,z,.288*(1-t*t))[0],[.014,.038,.046,.034,.01],n=8)
 if basic:
  cavity=mat('Boca','2a1012',.7);teeth=mat('Dientes','e9e2cf',.3);lower=mat('Dientes inferiores','f2ebdc',.28);gum=mat('Encía','b4585a',.36);tongue=mat('Lengua','ae5257',.45)
@@ -194,6 +252,7 @@ if basic:
  geo.FACE['landmarks']={'Jaw':(A([0,.65,-1.9])+geo.D,A([0,front(0,-10.4),-10.4])+geo.D)}
  for s,n in [(1,'Left'),(-1,'Right')]:geo.FACE['landmarks'][n+'Eye']=(fc.globe(s)[0]+geo.D,fc.globe(s)[0]+A([0,1.6,0])+geo.D)
 for s in [-1,1]:
+ if portrait_eye:continue
  if natural:
   lr=np.random.default_rng(recipe['seed']*7+(s>0))
   for upper,n in [(True,56 if fine else 29 if medium_hair else 13),(False,26 if fine else 13 if medium_hair else 6)]:
@@ -290,9 +349,12 @@ def cap(t,u):
  return p
 t=polar(192)[None,:];u=L(0,1,74)[:,None]
 grid(hair,cap(t,u),True,False,True)
+if recipe['cut']=='waves':
+ import mh_finish
+ mh_finish.waves(strands)
 if natural and recipe['cut']!='bald' and not recipe['cap']:
  # The first row starts just below the sculpted hairline. The last joins the crown.
- count=48 if fine else 24 if medium_hair else 12
+ count=48 if fine else 24 if medium_hair or close_preview else 12
  for i in range(count):
   a=(i+.5)*2*pi/count-pi
   u=L(0,1,9 if fine else 6 if medium_hair else 4)[:,None]
@@ -305,8 +367,8 @@ def strand(p,nrm,width,depth,k,amount):
  nrm=unit(nrm);tang=unit(np.gradient(p,axis=0));side=unit(np.cross(tang,nrm));nrm=unit(np.cross(side,tang))
  u=L(0,1,len(p));shape=(.015+sin(pi*u)**.65)*(1-.27*u)
  tube(k,p,width*shape,depth*shape,n=12,ref=side,cap=False)
- if natural and medium_hair and recipe['cut']!='bald' and not recipe['cap']:
-  take=np.linspace(0,len(p)-1,10 if fine else 6).round().astype(int)
+ if natural and (medium_hair or close_preview) and recipe['cut']!='bald' and not recipe['cap']:
+  take=np.linspace(0,len(p)-1,10 if fine else 4 if close_preview else 6).round().astype(int)
   f=L(-1.3,1.3,4)[None,:,None]
   rise=np.sqrt(clip(1-(f/1.44)**2,0,1))
   surface=p[:,None,:]+(side[:,None,:]*width*f+nrm[:,None,:]*(depth+.085)*rise)*shape[:,None,None]
@@ -652,10 +714,11 @@ sole=mat('Goma','d9c7aa',.66,0,.19);rubber=mat('Caucho','433730',.72,0,.14);sued
 bottom=recipe['bottom']
 tailored=bottom=='chinos' and recipe['top']=='shirt'
 classic=(recipe['top'],bottom,recipe['outer'])==('tee','chinos','overshirt')
+joined=recipe.get('makehuman') and bottom in ('jeans','cargo')
 if bottom in clothes.SKIRTS:clothes.skirt(recipe,budget)
 else:
  part('07 Pantalón')
- if not tailored:loft(tan,[(80,0,-.7,3.7,3.7),(84,0,-.8,11.8,8.67),(88,0,-.82,16.25,10.89),(92,0,-.61,17.6,11.3),(98,0,-.24,16.4,10.52),(103,0,0,15.5,9.8)],92,41,.86)
+ if not tailored and not joined:loft(tan,[(80,0,-.7,3.7,3.7),(84,0,-.8,11.8,8.67),(88,0,-.82,16.25,10.89),(92,0,-.61,17.6,11.3),(98,0,-.24,16.4,10.52),(103,0,0,15.5,9.8)],92,41,.86)
  if clothes.tucked(recipe):
   # A narrow fly covers the centre join.
   u=L(0,1,13)[None,:];v=L(85,100,30)[:,None]
@@ -702,7 +765,14 @@ for s in [-1,1]:
    return clothes.tailor(panel_pants,t,z,o,s) if tailored else panel_pants
   hem=57 if bottom=='shorts' else 10
   t=polar(88)[None,:];z=L(hem,101,156)[:,None]
-  grid(tan,pant(t,z),True,True,True)
+  if joined:
+   import mh_finish
+   rings,seat=mh_finish.trousers(s,pant,hem,recipe)
+   part('07 Continuo')
+   grid(tan,rings,True,False,s>0,resample=False)
+   grid(tan,seat,False,False,s>0,resample=False)
+   part('07 Pierna'+(' L' if s==1 else ' R'))
+  else:grid(tan,pant(t,z),True,True,True)
   for dt in [0,.058]:tube(tanseam,pant(s*pi/2+dt,z[:,0],.037),.056,n=6)
   t1=s*L(.52,1.49,48);z1=L(96,79,48)
   tube(tan3,pant(t1,z1,.07),.18);tube(tanseam,pant(t1+.026,z1+.07,.15),.083)
@@ -966,23 +1036,29 @@ if recipe.get('scarf'):
  def reach(t,z0,z1):
   sel=(cloth[:,2]>z0)&(cloth[:,2]<z1)&(np.abs(np.angle(np.exp(1j*(ang-t))))<np.radians(14))
   return float(rad[sel].max()) if sel.any() else 7.5
- sides,steps=(6,28) if budget<30000 else (10,56)
+ sides,steps=(6,18) if budget<30000 else (10,56)
  t=polar(steps)
  # Overlapping turns of a flat knitted band, sagging a little at the front.
  for zc,lift,phase in [(146.6,0.,0.),(150.3,.55,1.3)]:
   r=np.array([reach(a,zc-3.,zc+3.) for a in t])
-  r=np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid')+1.05+lift
+  r=np.maximum(r,np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid'))+1.35+lift
   r=r+.22*sin(5*t+phase)+.15*sin(9*t-phase)
   ring=xyz(centre[0]+r*sin(t),centre[1]+r*cos(t),zc-.7*cos(t)+.25*sin(3*t+phase))
-  tube(knit,np.vstack((ring,ring[:2])),2.65+.25*sin(4*t+phase)[list(range(len(t)))+[0,1]],.85,n=sides,ref=[0,0,1],q=.6)
+  # A closed ring has no coincident end caps to cast black shadows.
+  a=polar(sides)[:,None]
+  radial=xyz(sin(t),cos(t),0)
+  band=ring+radial*(.96*powr(sin(a),.6))[...,None]
+  band[...,2]+=(2.65+.25*sin(4*t+phase))*powr(cos(a),.6)
+  grid(knit,np.concatenate((band,band[:1])),True,False,False)
  # Tail: down the chest just left of the centre, on the outermost layer.
  torso=[np.concatenate(v[0]) for (s_,k_),v in geo.meshes.items() if s_[:2] in ('05','06') and s_!='06 Bufanda' and v[0]]
  torso=np.concatenate(torso)
  zs=L(147,127,9 if budget<30000 else 15);tail=[]
  for z in zs:
-  x=-3.6-.06*(147-z)
-  near=torso[(abs(torso[:,2]-z)<1.6)&(abs(torso[:,0]-x)<1.8)]
-  y=(near[:,1].max() if len(near) else 12.)+1.0
+  # Route the free end on the other side of a cross-body strap.
+  x=3.6+.17*(147-z) if recipe.get('purse') else -3.6-.06*(147-z)
+  near=torso[(abs(torso[:,2]-z)<1.6)&(abs(torso[:,0]-x)<3.5)]
+  y=(near[:,1].max() if len(near) else 12.)+1.45
   tail.append([x,y,z])
  tail=A(tail);tail[0,1]=max(tail[0,1],centre[1]+reach(np.arctan2(tail[0,0],tail[0,1]),144,150)+1.2)
  line(knit,tail,[2.6,2.4,2.5,2.7],.55,n=sides,h=len(tail)*2,ref=[1,0,0],q=.6)

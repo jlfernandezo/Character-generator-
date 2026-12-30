@@ -328,6 +328,9 @@ def vest(r, tor):
         R = uniform_filter(R, size=(5, 9), mode=('nearest', 'wrap'))
     R = uniform_filter(np.maximum(R, rough), size=(3, 3), mode=('nearest', 'wrap'))
     R = np.maximum(R, rough) + 1.0
+    # A continuous hem avoids tracing isolated peaks of the undershirt.
+    bottom = uniform_filter(R[zs <= 102].max(0), size=9, mode='wrap') + .6
+    R = np.maximum(R, bottom - np.maximum(zs[:, None]-99, 0)*.32)
     field = RegularGridInterpolator((zs, ts), R)
 
     def at(t, z, out=0.0):

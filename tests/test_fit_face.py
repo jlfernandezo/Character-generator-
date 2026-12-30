@@ -34,6 +34,19 @@ class Fit(unittest.TestCase):
         self.assertLess(np.linalg.norm(predict(c)-target),np.linalg.norm(predict(self.recipe)-target))
         validate(c)
 
+    def test_makehuman_nose_to_mouth_interval(self):
+        recipe = dict(self.recipe, makehuman=True, smile=.8)
+        ref = reference()
+        def interval(r):
+            y = predict(r)
+            return y[5]-y[3]
+        expected = (ref['mouth'][1]-ref['nose'][1])/100
+        fitted, _ = fit(recipe,ref)
+        self.assertLess(abs(interval(fitted)-expected),abs(interval(recipe)-expected))
+        locked, _ = fit(recipe,ref,{'mouth_height','nose_height'})
+        for k in ('mouth_height','nose_height'):
+            self.assertEqual(locked[k],recipe[k])
+
     def test_guard(self):
         r = reference()
         r['features']['lip_gap'] = [[150,210],[150,230]]

@@ -81,6 +81,7 @@ def paint(parts, seed, natural=False):
     iris_base = face['Avellana'].data.materials[0].node_tree.nodes.get(
         'Principled BSDF').inputs['Base Color'].default_value[:3]
     mouth = np.median(points(face['Labio'].data)[:, 2])
+    static_eyes = 'npc_eye_rgb' in face['Avellana']
     for ob, section, key in parts:
         if section[:2] not in ('01', '02', '03') or key not in HAIR | LIPS | EYES | {'Piel'}:
             continue
@@ -95,8 +96,20 @@ def paint(parts, seed, natural=False):
         if natural and key == 'Piel':
             # Compensate the neutral value of the pigment map, soften the old painted blush.
             rgb = (.62*rgb+.38*np.array(base.default_value[:3]))/.875
+        if static_eyes and key == 'Piel':
+            # Soft lid shadow anchored to the two eye centres, not the light direction.
+            dx = (np.abs(points(mesh)[:,0])-eye[0])/eye[0]
+            z = (points(mesh)[:,2]-eye[2])/eye[0]
+            arc = .145-.46*(dx-.05)**2
+            weight = np.exp(-(dx/.54)**4)*np.clip(-points(mesh)[:,1]/eye[0],0,1)
+            shade = weight*(.28*np.exp(-((z-arc-.095)/.048)**2)
+                            +.15*np.exp(-((z+.158)/.063)**2))
+            rgb *= 1-shade[:,None]*np.array([.82,1.,.94])
         if natural and key in LIPS:
             rgb = rgb*np.array([1.12,1.32,1.24])
+            if static_eyes:
+                skin = face['Piel'].data.materials[0].diffuse_color[:3]
+                rgb = .74*rgb+.26*np.asarray(skin)
         if natural and key in EYES:
             if key != 'Esclerótica':
                 rgb = iris_color(key, points(mesh), eye, iris_base, seed)
@@ -183,3 +196,28 @@ def place_camera(camera, target, angle, span, front):
     camera.location = target+axis*(distance+front*math.cos(a))
     camera.rotation_euler = (-axis).to_track_quat('-Z', 'Y').to_euler()
     lens.dof.focus_distance = distance
+
+
+def relax_cheeks(coords, triangles, height):
+    """Repair near-flat corners from decimation. Work in Blender rest coordinates."""
+    p = coords.copy()
+    x, y, z = (coords / height).T
+    cheek = (abs(x) > .016) & (abs(x) < .034) & (y < -.033) & (z > .872) & (z < .909)
+    for k in range(3):
+        a, b, c = np.roll(triangles, k, axis=1).T
+        ab, ac = coords[b]-coords[a], coords[c]-coords[a]
+        dot = np.sum(ab*ac, axis=1)
+        flat = dot < -.97*np.linalg.norm(ab, axis=1)*np.linalg.norm(ac, axis=1)
+        for i in np.unique(a[flat & cheek[a]]):
+            ring = triangles[(triangles == i).any(axis=1)]
+            adjacent = np.unique(ring)
+            target = coords[adjacent[adjacent != i]].mean(axis=0)
+            # Keep displacement local and preserve the winding of surrounding triangles.
+            if np.linalg.norm(target-coords[i]) > .002*height:
+                continue
+            old = p[i].copy()
+            p[i] = target
+            u, v, w = p[ring].transpose(1, 0, 2)
+            if np.any(np.cross(v-u, w-u)[:, 1] >= 0):
+                p[i] = old
+    return p

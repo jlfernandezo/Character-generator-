@@ -112,3 +112,30 @@ python -B scripts/create.py --preset ana --face-rig basic --fit-face frente.json
 ```
 
 La calibración usa la diferencia entre las medidas de la referencia y del control. El primer JSON de control siempre es frontal y el resto sigue el orden de los giros de entrada. No uses un control de otra persona o receta. El método no estima cámaras automáticamente ni reconstruye orejas, nuca o pelo. La textura de `--skin-photo` sigue usando solo la foto frontal. Si solo hay una toma frontal, usa `--fit-face` sin vistas adicionales.
+## Ajustar la cara con varias fotos sin medir los ángulos
+
+Usa de 2 a 12 fotos autorizadas de la misma persona. Empieza por una frontal y añade vistas de ambos lados. Una buena serie incluye giros de unos 25 y 40 grados por lado. Mantén la cámara a la altura de los ojos, la boca cerrada, la misma expresión y una iluminación pareja. Evita selfies muy cercanas, perfiles completos, fotos espejadas y ojos tapados. El detector no verifica que sea la misma persona.
+
+En el entorno del detector, ejecuta lo siguiente. Guarda los resultados en una carpeta privada fuera del repositorio.
+
+```bash
+.venv-foto/bin/python scripts/detect_face.py frente.jpg \
+  --more izquierda25.jpg derecha25.jpg izquierda40.jpg derecha40.jpg \
+  --auto-mask piel.png --out referencia.json
+```
+
+En el entorno del generador, reutiliza el mismo JSON para las proporciones y, opcionalmente, el pigmento.
+
+```bash
+python3 -B scripts/create.py --preset ana --finish natural \
+  --fit-face referencia.json --skin-photo referencia.json \
+  --npc --rig sms2 --detail low --triangles 14000 --out resultado
+```
+
+El detector obtiene 478 puntos por foto. Estima giro, escala y traslación con 29 puntos de referencia. Combina las posiciones en píxeles mediante una cámara de perspectiva débil y reduce el peso de las observaciones que discrepan. El eje de profundidad estimado por el detector orienta las cámaras y estabiliza la solución. No es una medición en milímetros. Los ángulos estimados son aproximados, especialmente cuando una mejilla oculta el otro ojo.
+
+El ajuste utiliza el contorno y las proporciones fusionadas y estima la profundidad del puente y la punta nasal, los labios y el mentón. Solo se modifican controles existentes de la receta. La textura y la máscara usan los píxeles originales de la frontal. El pelo, la ropa y los accesorios siguen dependiendo de la receta.
+
+El JSON privado incluye los puntos necesarios para el ajuste y la foto frontal por ruta. No guarda las nubes completas ni las rutas adicionales. El GLB y sus texturas pueden conservar rasgos reconocibles. En el informe de control, revisa `face_fit.depth.views`, `face_fit.skipped` y `face_fit.blink_guard`. Este último indica que la apertura de párpados se mantuvo en el valor de la receta.
+
+Se omiten giros menores de 10 grados y giros casi repetidos (diferencia menor de medio grado). Hace falta al menos un giro estimado de 18 grados. Si el detector encuentra varias caras o una vista incompatible, corrige esa foto y vuelve a ejecutar. Para ángulos conocidos usa por separado el flujo con `--yaw` y `--fit-views`. No mezcles los dos métodos.

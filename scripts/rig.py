@@ -101,6 +101,14 @@ def weights(section,points,bones):
     if prefix in ['05','06']:
         a=ramp((z-97)/16);b=ramp((z-111)/14);c=ramp((z-125)/14)
         return shoulders(points,bones,{'Hips':1-a,'Spine':a-b,'Chest':b-c,'UpperChest':c})
+    if section=='07 Continuo':
+        # The same vertex can be influenced by both thighs along the inseam.
+        left=ramp(.5+x/9)
+        result={}
+        for suffix,amount in [(' L',left),(' R',1-left)]:
+            for joint,value in weights('07 Pierna'+suffix,points,bones).items():
+                result[joint]=result.get(joint,0)+value*amount
+        return result
     if prefix=='07':
         if 'Pierna' not in section:return {'Hips':one}
         a=ramp((95-z)/15)
