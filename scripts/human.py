@@ -644,6 +644,9 @@ def folds(z,t):
 def body(t,z,out=0):
  x,y,w,d=np.moveaxis(tor(z),-1,0)
  off=.63*folds(z,t)+.22*sin(9*t+.23*z)*g((z-105)/21)+out
+ if recipe.get("makehuman"):
+  from mh_cloth import drape
+  off+=3.4*drape("tee" if recipe["top"]=="tee" else "knit",t,z,94,139)*smooth((149-z)/15)
  return xyz(x+(w+off)*powr(sin(t),.91),y+(d+off)*powr(cos(t),.91),z+.046*w*sin(t))
 if recipe['top']=='tee':
  t=polar(128)[None,:];f=L(0,1,114)[:,None]
@@ -761,6 +764,15 @@ for s in [-1,1]:
    f=.23*sin(7*t+.13*z)+.11*sin(11*t-.08*z)
    for a,b,c,r,l in [(15,1,1.6,1.2,.78),(19,-1.7,2,1.5,.91),(23,.21,-2,1.6,.55),(43,2.86,2.7,1.54,.61),(46,1.49,-2.8,1.19,.64),(49,-2.55,1.66,1.5,1.1),(54,.59,-2.51,1.66,.57),(77,-1.1,3.22,1.73,.58),(82,-.6,-2.6,1.29,.66),(88,.77,3,1.23,.51)]:
     q=t-b*s-.26*s;u=(z-a-c*sin(q)-1.5*s)/r;f+=l*(g(u)-.68*g(u-1.3))*exp(1.9*(cos(q)-1))
+   if joined:
+    # A generous cargo leg and a narrower denim ankle compress above the shoe.
+    if bottom=="cargo":
+     from mh_cloth import drape
+     f+=3.8*drape("cargo",s*t,z,10,76)+.52*g((z-34)/19)
+    else:
+     f-=.44*g((z-28)/13)
+    crease=z-18-2.8*cos(t)-1.1*s*sin(2*t)
+    f+=.72*(g(crease/2)-.58*g((crease-3)/2))+.54*g((z-47-3*s*sin(t))/2.2)
    panel_pants=xyz(x+(w+o+f-1.4*smooth((z-88)/7))*powr(sin(t),.94),y+(d+o+f-2.55*smooth((z-87)/8))*powr(cos(t),.94),z+.45*sin(3*t+.14*z))
    return clothes.tailor(panel_pants,t,z,o,s) if tailored else panel_pants
   hem=57 if bottom=='shorts' else 10
@@ -1044,6 +1056,10 @@ if recipe.get('scarf'):
   r=np.maximum(r,np.convolve(np.r_[r[-2:],r,r[:2]],np.ones(5)/5,'valid'))+1.35+lift
   r=r+.22*sin(5*t+phase)+.15*sin(9*t-phase)
   ring=xyz(centre[0]+r*sin(t),centre[1]+r*cos(t),zc-.7*cos(t)+.25*sin(3*t+phase))
+  if recipe.get("makehuman"):
+   # Cross the turns below the chin, keeping the back on the collar.
+   ring[:,2]-=(2.2+.55*sin(t+phase*2.5))*np.maximum(cos(t),0)**2
+   ring[:,2]+=.71*sin(2*t+.35*phase)-.45*lift
   # A closed ring has no coincident end caps to cast black shadows.
   a=polar(sides)[:,None]
   radial=xyz(sin(t),cos(t),0)

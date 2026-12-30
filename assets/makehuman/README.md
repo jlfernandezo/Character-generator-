@@ -14,3 +14,10 @@ Las muestras locales generadas por `scripts/setup_makehuman.py` en esta carpeta 
 | wool.jpg, cargo.jpg | pants01, Toigo Wool Pants y Cortu Cargo, muestras de tejido. |
 
 La gorra usa proporciones del perfil de Toigo Baseball Hat (hats01) en geometría propia. Se omiten gráficos y marcas. Los mapas se combinan con el color de la receta en el generador. No se necesita instalar MakeHuman.
+
+## Prendas CC0
+
+- `sections.npz` contiene secciones normalizadas de Toigo Basic Tucked T-Shirt, Toigo Fisherman Sweater (shirts01), Cortu Cargo Pants y Cortu Jeans Shorts (pants01).
+- `jersey.jpg` y `mesh.jpg` usan muestras de Toigo Basic Tucked T-Shirt y Namuhekam Male Polo Shirt (shirts01). La segunda se usa para el chaleco de alta visibilidad.
+- `denim.jpg` usa Cortu Jeans Shorts (pants01).
+- `cap.jpg` se recorta en un panel liso de la gorra de Margaret Toigo (hats01). Los puntos del borde de su visera se adaptan a los anclajes de la copa en `scripts/atlas.py`. Las costuras se calculan en las UV de la visera.

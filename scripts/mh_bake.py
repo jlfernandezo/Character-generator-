@@ -76,12 +76,33 @@ def missing_skin_samples(size, xyz, uv, triangles, covered):
     return ids[missing], xyz[triangles[first[missing]]].mean(axis=1)
 
 
+def textile(material, bottom, top):
+    # Map a mesh material and recipe to swatch, pitch, contrast and roughness.
+    if material == "Chino":
+        if bottom == "jeans":
+            return "denim", 1360, .085, .79
+        if bottom == "cargo":
+            return "cargo", 1170, .071, .82
+        return "wool", 1600, .052, .86
+    if material == "Alta visibilidad":
+        return "mesh", 1830, .048, .65
+    if material == "Bufanda":
+        return "knit", 1040, .125, .94
+    if material == "Puños" or (material == "Algodón" and top == "turtleneck"):
+        return "knit", 1650, .073, .88
+    if material == "Algodón":
+        return "jersey", 1580, .063, .81
+    if material == "Lona índigo":
+        return "cargo", 1460, .07, .76
+    return "wool", 1290, .084, .91
+
+
 def finish(pack, size, objects, key, face, eyes, albedo, roughness):
     centers = eyes.reshape(2, -1, 3).mean(1)
     scale = 64 / np.linalg.norm(centers[0] - centers[1])
     import mh_mouth
 
-    fabrics = {k: pack[k] for k in ("cargo", "knit", "wool")}
+    fabrics = {k: pack[k] for k in ("cargo", "knit", "wool", "denim", "mesh", "jersey")}
     for ob in objects:
         material = key(ob)[1]
         lip = material in ("Labio", "Bermellón")
@@ -130,21 +151,17 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
                     ids = np.concatenate((ids, extra))
             npc_skin.extend(size, ids, albedo)
         else:
-            cloth = fabrics[
-                (
-                    "cargo"
-                    if material == "Chino"
-                    else "knit" if material in ("Algodón", "Bufanda") else "wool"
-                )
-            ]
+            name, pitch, contrast, matte = textile(material, str(pack["bottom"]), str(pack["top"]))
+            cloth = fabrics[name]
             x, y, z = p.T
-            grain = sample(
-                cloth,
-                abs((x * 1750 + y * 950) % 478 - 239),
-                abs((z * 1750 + y * 320) % 478 - 239),
-            )
-            grain = (grain - 128) / 40
+            # Mirrored repeats avoid a hard cut at the texture boundary.
+            u, v = pitch*(x+.67*y), pitch*(z+.17*y)
+            grain = (sample(cloth, abs(u%478-239), abs(v%478-239))-128)/40
+            if name == "denim":
+                grain += .42*np.sin(1.2*(u+v))
+            if material == "Bufanda":
+                grain += .51*np.cos(1.45*u+.3*np.sin(.9*v))
             albedo[ids, :3] = np.clip(
-                albedo[ids, :3] * (1 + 0.083 * grain[:, None]), 0, 1
+                albedo[ids, :3] * (1 + contrast * grain[:, None]), 0, 1
             )
-            roughness[ids] = np.clip(0.86 + 0.035 * grain, 0.78, 0.98)
+            roughness[ids] = np.clip(matte + .032*grain, .54, .98)

@@ -181,11 +181,18 @@ for i,(ob,s,k) in enumerate(parts):
  # The unthinned face skin must not take budget from the rest of the character.
  if face and s+'|'+k in face.get('equivalent',{}):priorities[i]*=face['equivalent'][s+'|'+k]/counts[i]
 if sum(counts)>cap:
+ # The two original bill panels contributed 8 triangles each to the
+ # estimator. Pay for their closed edge from the 1% safety margin.
+ target=cap*.99
+ if recipe.get('makehuman') and cap==14000:
+  extra=sum(min(n,28)-8 for n,(_,s,k) in zip(counts,parts)
+            if s in uv and s.startswith('ACC/cap/Head/visor_'))
+  target+=min(extra,cap*.004)
  low,high=0,5
  for _ in range(32):
   mid=(low+high)/2
   estimate=np.minimum(counts,np.maximum(28,counts*priorities*mid))
-  if np.where(fixed,counts,estimate).sum()>cap*.99:high=mid
+  if np.where(fixed,counts,estimate).sum()>target:high=mid
   else:low=mid
  for (ob,_,_),count,p,keep in zip(parts,counts,priorities,fixed):
   if keep:continue

@@ -38,6 +38,9 @@ class Portrait(unittest.TestCase):
                 )
 
             tiles = patch.object(mh_finish, "tile", synthetic)
+            profiles = patch("mh_cloth.profile", return_value=np.zeros((25,48)))
+            profiles.start()
+            self.addCleanup(profiles.stop)
             tiles.start()
             self.addCleanup(tiles.stop)
         self.r = dict(create.DEFAULT, **create.PRESETS["ana"])
@@ -124,7 +127,7 @@ class Portrait(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "incorrecto"):
                 setup_makehuman.sources(root, False)
 
-    def test_cap_fits_existing_accessory_limit(self):
+    def test_cap_closed_bill_and_budget(self):
         from atlas import sheet, fitted_visor
 
         lo, hi = np.array([-9, 170]), np.array([9, 182])
@@ -139,14 +142,49 @@ class Portrait(unittest.TestCase):
                         )
                         if back == 1:
                             rim = np.asarray(verts[1:6])
+                            np.testing.assert_allclose(rim[:,2], rim[::-1,2])
                     else:
                         verts, faces, _ = fitted_visor(rim, back)
-                        np.testing.assert_allclose(verts[::2], rim)
+                        points = np.asarray(verts)
+                        np.testing.assert_allclose(points[:18:4], rim)
+                        if back == 1:
+                            upper = points[1::2]
+                            top_faces = faces
+                        else:
+                            np.testing.assert_allclose(points[18:], upper)
+                            self.assertEqual(faces[:16], [f[::-1] for f in top_faces])
+                            self.assertTrue(np.all(upper[:,2] > points[1:18:2,2]))
+                        tip = points[1:18:2]
+                        self.assertGreater(tip[4,1]-rim[2,1], 5.5)
+                        self.assertLess(tip[4,2], rim[2,2])
+                        self.assertTrue(np.all(np.diff(tip[:,0]) > 0))
                         self.assertTrue(
-                            np.all(np.asarray(verts[1::2])[:, 1] > rim[:, 1])
+                            np.all(tip[:,1] > points[:18:2,1])
                         )
-                    cost += 2 * len(faces)
-            self.assertLessEqual(cost, 128)
+                    cost += sum(len(f)-2 for f in faces)
+            # The closed edge shares the existing 128 triangle cap allowance.
+            self.assertEqual(cost, 122)
+
+    def test_fabrics_and_shape_transfer(self):
+        import mh_cloth
+        for material, bottom, top, expected in [
+            ("Algodón","jeans","tee","jersey"),
+            ("Chino","jeans","tee","denim"),
+            ("Chino","cargo","tee","cargo"),
+            ("Alta visibilidad","cargo","tee","mesh"),
+            ("Sarga verde petróleo","jeans","turtleneck","wool"),
+            ("Bufanda","jeans","turtleneck","knit"),
+        ]:
+            self.assertEqual(mh_bake.textile(material,bottom,top)[0], expected)
+        # Slice a small non-circular prism without depending on the downloads.
+        obj = "".join(f"v {x} {y} {z}\n" for y in (0,2) for x,z in
+                      [(0,1),(1,1),(1,-1),(-1,-1),(-1,1)])
+        obj += "".join(f"f {i+1} {(i+1)%5+1} {(i+1)%5+6} {i+6}\n" for i in range(5))
+        shape = mh_cloth.sections(obj.encode(),.1,1.9)
+        self.assertGreater(np.ptp(shape),.02)
+        with patch("mh_cloth.profile", return_value=shape):
+            offsets = mh_cloth.drape("cargo", np.array([0,2*np.pi]), 70, 10, 76)
+            np.testing.assert_allclose(*offsets)
 
     def test_smile_keeps_cheeks_ordered(self):
         # Sample a horizontal strip through the corners at different heights.

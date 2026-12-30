@@ -16,7 +16,7 @@ TILES = (
     "depth",
     "wool",
     "knit",
-    "cargo",
+    "cargo", "denim", "mesh", "jersey", "cap",
     "strands",
     "eyebrows01",
     "eyebrows03",
@@ -26,7 +26,7 @@ TILES = (
 
 
 def installed():
-    return all((ROOT / (name + ".jpg")).is_file() for name in TILES)
+    return (ROOT / "sections.npz").exists() and all((ROOT / (name + ".jpg")).is_file() for name in TILES)
 
 
 @lru_cache(None)
@@ -65,7 +65,8 @@ def prepare(folder, recipe, photo):
         skin=np.array(list(bytes.fromhex(recipe["skin"]))),
         wool=tile("wool"),
         knit=tile("knit"),
-        cargo=tile("cargo"),
+        cargo=tile("cargo"), denim=tile("denim"), mesh=tile("mesh"),
+        jersey=tile("jersey"), bottom=recipe["bottom"], top=recipe["top"],
     )
     if photo is not None:
         im, origin, axis, down, nose, mouth, strength = photo
@@ -414,6 +415,11 @@ def trousers(side, pant, hem, recipe):
             ],
             1,
         )
+        if recipe["bottom"] == "jeans":
+            from mh_cloth import drape
+            ease = 4 * drape("jeans", theta, z, 79, 102)
+            row[:,0] += side*ease*np.sin(theta)
+            row[:,1] += ease*np.cos(theta)
         row[[0, -1], 0] = 0
         if z == 79:
             row = 0.36 * rings[-1, : arc + 1] + 0.64 * row

@@ -1,6 +1,6 @@
 # Retrato multivista para SMS2
 
-Primero prepara las 11 muestras locales una sola vez con `python3 -B scripts/setup_makehuman.py --download` en el entorno del generador. Descarga aproximadamente 460 MiB al caché y verifica cada archivo con SHA-256. Para instalar sin conexión usa `--source CARPETA` con base.obj y los ZIP CC0 renombrados como en SHA256 en el script (por ejemplo, skins01.zip). La exportación posterior no usa la red.
+Primero prepara las 15 muestras y los perfiles de las prendas una sola vez con `python3 -B scripts/setup_makehuman.py --download` en el entorno del generador. Descarga aproximadamente 470 MiB al caché y verifica cada archivo con SHA-256. Para instalar sin conexión usa `--source CARPETA` con base.obj y los ZIP CC0 renombrados como en SHA256 en el script (por ejemplo, skins01.zip). La exportación posterior no usa la red.
 
 Activa el acabado con `--makehuman`. Se puede usar con una receta sola o con el detector de [varias fotos](foto.md). Para el detector usa el entorno y los modelos descritos en esa guía.
 
@@ -36,3 +36,11 @@ Con `--makehuman` los dos labios comparten una curva de cierre. Cada superficie 
 El ajuste frontal usa la curva de cierre y la sonrisa de la receta para estimar la distancia de la base nasal a la boca en unidades de distancia entre los ojos. En multivista se mide sobre los puntos combinados. Es una estimación con límites para cada control. Cuando se activa la protección por expresión se conserva la posición de boca de la receta. Para fijar posiciones explícitas usa `--mouth-height` y `--nose-height`. Sin fotos también se generan las dos superficies y la sombra de contacto.
 
 En los atlas de 512 y 1024 píxeles cada labio usa una zona continua junto a los ojos. Esta distribución conserva el cierre incluso cuando las islas de la proyección automática ocuparían menos de un píxel. No requiere otra textura ni otra llamada de dibujo.
+
+## Ropa y visera
+
+Si ya tenías el acabado anterior, vuelve a ejecutar `python3 -B scripts/setup_makehuman.py --download`. Se reutilizan los paquetes de la caché y se añade hats01. Los personajes sin `--makehuman` mantienen el flujo anterior.
+
+El generador corta las mallas CC0 en 25 alturas y mide 48 radios por sección. Transfiere la variación de esos radios sobre el cuerpo de cada receta antes de reducir la malla. La polera y el tejido de punto usan las secciones del torso, el cargo usa la pierna y el jeans conserva el largo de la receta con la parte superior del short de mezclilla. El abrigo y el chaleco reflectante conservan patrones propios con pliegues independientes. La bufanda cruza las vueltas por debajo de la mandíbula. Cada tela se hornea en el material del cuerpo.
+
+La gorra de detalle bajo ocupa 122 triángulos, 72 en la copa y 50 en la visera. El forro y el exterior usan las mismas diagonales. El canto cierra el frente y ambos lados. Para comprobarlo, revisa la vista frontal, a 52 grados y de perfil, en especial la unión con la frente y la silueta de los ojos. Compara los archivos terminados en `-npc.glb` con igual resolución de atlas y luz.

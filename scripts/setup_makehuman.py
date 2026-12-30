@@ -10,6 +10,7 @@ from mh_finish import ROOT
 
 SHA256 = {
     "base.obj": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+    "hats01.zip": "97b70d7bd90e74ee87a49faeb7c4a1b2762b311902974db575851daaae05b50e",
     "bodyparts05.zip": "262bba42246f85b2a91f493dd920296b258a3b4544eb495c91c4d08e57c528fd",
     "eyebrows01.zip": "5425891dce613bef85c7117f7843cd49d57d1fb28127e76d77d2a2eaccb4fe78",
     "eyelashes01.zip": "b7b5eb97cfb930d93e8c067885801443bcab2dcbbe6c2c2cfff7ad87992077e8",
@@ -54,6 +55,25 @@ def sources(folder, download):
 def mh(folder, pack, file):
     with zipfile.ZipFile(folder / (pack + ".zip")) as z:
         return z.read(next(p for p in z.namelist() if p.endswith(file)))
+
+
+
+def garment_tiles(folder, root):
+    # Interior fabric only, excluding seams, lettering and graphics.
+    for name, pack, path, box in [
+        ("cap", "hats01", "toigo_maga_hat/maga-hatdiff.jpg", (.15,.59,.36,.73)),
+        ("denim", "pants01", "cortu_jeans_shorts/jean_shorts_diff.png", (.083,.436,.32,.614)),
+        ("jersey", "shirts01", "toigo_basic_tucked_t-shirt/T-shirt_basic.png", (.19,.18,.47,.40)),
+        ("mesh", "shirts01", "namuhekam_male_polo_shirt/Polo_Base_Color.png", (.06,.15,.28,.37)),
+    ]:
+        im = Image.open(io.BytesIO(mh(folder, pack, path))).convert("L")
+        crop = im.crop(tuple(round(a*b) for a,b in zip(box, im.size*2)))
+        data = np.asarray(crop, float)
+        weave = data - gaussian_filter(data, 6)
+        values = 128 + 40 * weave / max(weave.std(), .01)
+        Image.fromarray(np.clip(values,0,255).astype("uint8")).resize(
+            (240,240), Image.Resampling.LANCZOS
+        ).save(root / (name+".jpg"), quality=92)
 
 
 def face(folder):
@@ -245,7 +265,7 @@ if __name__ == "__main__":
     ap.add_argument(
         "--download",
         action="store_true",
-        help="Descarga los paquetes CC0 que falten (aprox. 460 MiB)",
+        help="Descarga los paquetes CC0 que falten (aprox. 470 MiB)",
     )
     args = ap.parse_args()
     args.source.mkdir(parents=True, exist_ok=True)
@@ -253,6 +273,10 @@ if __name__ == "__main__":
     ROOT.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         build(args.source, Path(tmp))
+        garment_tiles(args.source, Path(tmp))
+        from mh_cloth import extract
+        extract(args.source, Path(tmp), mh)
+        (Path(tmp)/"sections.npz").replace(ROOT/"sections.npz")
         for p in Path(tmp).glob("*.jpg"):
             p.replace(ROOT / p.name)
     print("MakeHuman", ROOT)
