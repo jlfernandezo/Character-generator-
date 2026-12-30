@@ -56,24 +56,56 @@ def visor_sheet(lo,hi,cloud,back,medium):
     return vertices,faces,np.array(uv)
 
 def fitted_visor(rim, back):
-    """Share the five front crown anchors, including their actual scaled height."""
-    vertices,faces,uv=[],[],[]
-    span=rim[-1,0]-rim[0,0]
-    for i,(x,y,z) in enumerate(rim):
-        u=(x-rim[0,0])/span
-        t=abs(2*u-1)
-        # Sample the curved cap outline. Both layers meet along the leading edge.
-        length=np.interp(t,[0,.57,1],[.33,.31,.19])*span
-        vertices.extend([[x,y,z],[x,y+length,z-span*(.046+.082*t*t)]])
-        uv.extend([[u,0],[u,1]])
+    """Fit the CC0 bill to the actual five crown anchors, in centimetres."""
+    # Outer edge of hats01, sampled in the OBJ's depth and height axes.
+    # The cap has already been scaled. Preserve its exact piecewise-linear
+    # attachment curve, even on a wide head.
+    depth = [2.2906, 2.2695, 2.2671, 2.2163, 2.1629, 2.0883, 2.0085, 1.9186, 1.8013]
+    height = [15.6289, 15.6221, 15.6200, 15.6016, 15.5850, 15.5497, 15.5286, 15.5154, 15.5042]
+    span = np.ptp(rim[:, 0])
+    vertices, faces, uv = [], [], []
+    # Two intervals per crown segment. The root is a common edge and
+    # the lining returns up the two sides and around the front.
+    for i, step in enumerate(np.linspace(0, 4, 9)):
+        x, y, z = [np.interp(step, np.arange(5), axis) for axis in rim.T]
+        u = (x - rim[0, 0]) / span
+        t = abs(2*u-1)
+        forward = np.interp(t, np.linspace(0, 1, 9), depth)
+        drop = height[0] - np.interp(t, np.linspace(0, 1, 9), height)
+        edge_y = rim[2, 1] + span*(.393 + .88*(forward-depth[0]))
+        edge_z = rim[2, 2] - span*(.069 + .72*drop)
+        vertices.extend([[x, y, z], [.94*x+.06*rim[2,0], edge_y, edge_z]])
+        uv.extend([[u, 0], [u, 1]])
         if i:
-            a=2*i
-            quad=[a-2,a,a+1,a-1]
-            faces.append(quad if back>0 else quad[::-1])
-    if back<0:
-        for i in range(1,len(vertices),2):
-            vertices[i][2]-=.012*span
-    return vertices,faces,np.asarray(uv)
+            a = 2*i
+            # Both sides must use the same diagonal. Independent Blender
+            # tessellation of these twisted quads can expose the lining.
+            for tri in ([a-2, a, a+1], [a-2, a+1, a-1]):
+                faces.append(tri if back > 0 else tri[::-1])
+    if back < 0:
+        for i in range(9):
+            a = 2*i + 1
+            vertices.append(vertices[a].copy())
+            vertices[a][2] -= .018*span
+            uv.append([uv[a][0], .97])
+            if i:
+                faces.append([a-2, 17+i, 18+i, a])
+        faces.extend([[0, 18, 1], [16, 17, 26]])
+    return vertices, faces, np.asarray(uv)
+
+
+def bill_texture(image, color, back):
+    """UV follows the curved edge, so the topstitch stays parallel to it."""
+    y, x = np.indices((image.height, image.width)) / (image.width-1)
+    edge = np.minimum(y, np.minimum(x, 1-x)*2.3)
+    stitch = (np.abs(np.sin(148*x+59*y)) > .45)
+    light = (.96 if back > 0 else .64) + .06*np.cos(5*x)
+    light -= .17*np.exp(-((1-y)/.11)**2)
+    for line in (.067, .127, .187):
+        light += (.32*stitch-.11)*np.exp(-((edge-line)/.009)**2)
+    light -= .21*(edge < .03)
+    rgb = np.frombuffer(bytes.fromhex(color), dtype=np.uint8)
+    return Image.fromarray(np.clip(light[..., None]*rgb, 0, 255).astype('uint8')).convert('RGBA')
 
 def sheet(area,lo,hi,cloud,back,medium,recipe,coat=None):
     # Each patch is an open UV surface, without sides, hardware or interior.
@@ -81,7 +113,7 @@ def sheet(area,lo,hi,cloud,back,medium,recipe,coat=None):
     if area=='visor':return visor_sheet(lo,hi,cloud,back,medium)
     nx,ny=1,1
     if area=='crown':
-        nx,ny=(6,4) if recipe.get('makehuman') else (5,4) if medium else (5,3)
+        nx,ny=(6,3) if recipe.get('makehuman') else (5,4) if medium else (5,3)
     if area in ('sling','return','chain') or area.startswith(('strap','yoke','neck')):ny=7 if medium else 4
     if area == 'return' and coat is not None:
         ny = 18
@@ -111,6 +143,7 @@ def sheet(area,lo,hi,cloud,back,medium,recipe,coat=None):
                     from mh_finish import crown
                     angle=np.arccos(back*radius)
                     r=crown(angle,v)
+                    if back>0:z=lo[1]+(hi[1]-lo[1])*v+.65*size*radius*(1-v)
                     depth=1.6+back*13.15*size*radius*r
                     x=(lo[0]+hi[0])/2+(u-.5)*(hi[0]-lo[0])*1.10*max(.02,r)
             elif area=='pack':depth=-20.6+spine_offset(125,recipe)-7*(recipe['adiposity']-1)
@@ -226,6 +259,7 @@ def make_atlas(data,mats,mode,destination,recipe):
             if area=='visor':
                 if rim is not None:
                     verts,faces,uv=fitted_visor(rim,back)
+                    image=bill_texture(image,recipe.get("cap_color","243c54"),back)
                 # La lámina sigue el contorno: sin huecos transparentes en sus bordes al reducir la imagen.
                 pixels=np.asarray(image).copy()
                 for c in range(pixels.shape[1]):
@@ -253,7 +287,7 @@ def make_atlas(data,mats,mode,destination,recipe):
                 image=Image.fromarray(pixels)
             if recipe.get('makehuman') and area in ('crown','visor','pack','case','sling','return','pouch'):
                 from mh_finish import tile as swatch
-                grain=swatch('wool')
+                grain=swatch('cap' if area in ('crown','visor') else 'cargo')
                 pixels=np.asarray(image).copy()
                 y,x=np.indices(pixels.shape[:2])
                 light=1+.002*(grain[y%len(grain),x%grain.shape[1]]-128)

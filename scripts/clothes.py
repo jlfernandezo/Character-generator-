@@ -186,6 +186,12 @@ def outer(r,body,btn):
         drop = smooth((99-z)/38)
         room = (2.24+.32*cos(9*t+.1*z)+.35*g((z-88)/8) if coat else
                 2.94+1.18*g((z-105)/6)-1.36*smooth((104-z)/5))
+        if coat and r.get("makehuman"):
+            # Broad gores below the waist, diagonal tension at the buttons.
+            pleat = 8*t+.021*(z-90)+.28*sin(3*t)
+            room += (1.18*cos(pleat)+.29*cos(2*pleat))*drop
+            tension = z-108-5*cos(2*t)
+            room += .64*g(tension/2.5)-.33*g((tension-3.2)/2.4)
         room += .49*(r['top']=='hoodie')
         return (body(t,h,room+out)+xyz((11 if over_skirt else 6)*drop*sin(t),
                     (7.4 if over_skirt else 3.61)*drop*cos(t),z-h))
@@ -337,6 +343,11 @@ def vest(r, tor):
         t = np.arctan2(sin(t), cos(t))
         cx, cy = np.moveaxis(tor(z), -1, 0)[:2]
         rr = field(np.stack(np.broadcast_arrays(z, t), -1)) + out
+        if r.get("makehuman"):
+            # Stiffer than a tee. Keep binding, reflective strips and cloth together.
+            pleat = 10*t+.38*sin(.14*z+2*t)
+            rr += (.42+.38*cos(pleat))*smooth((139-z)/26)
+            rr += .48*g((z-121-4*cos(3*t))/2.1)
         return xyz(cx + rr * sin(t), cy + rr * cos(t), z)
 
     # cierre adelante: casi junto bajo el pecho (abrojo), escote en V hasta el cuello
