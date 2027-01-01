@@ -52,6 +52,18 @@ class MultiView(unittest.TestCase):
         with self.assertRaises(ValueError):
             fit(self.c,self.front,self.sides,calibration=[self.front,*reversed(self.sides)])
 
+    def test_makehuman_root_and_tip_follow_export(self):
+        from unittest.mock import patch
+        r = dict(self.c, makehuman=True, face_rig="none")
+        with patch("mh_finish.tile", return_value=np.full((396,300), 128.)):
+            target = profile(dict(r, tip_depth=1.06, bridge_curve=.96))
+            sides = [view(target, -35), view(target, 31)]
+            fitted, report = fit(r, view(target, 0), sides)
+            self.assertLess(np.linalg.norm(profile(fitted)-target),
+                            np.linalg.norm(profile(r)-target))
+            self.assertEqual(report["views"], 3)
+            self.assertEqual(fitted["face_rig"], "none")
+
     def test_reject_unusable_photos(self):
         bad_gap = view(self.d,-35)
         bad_gap['features']['lip_gap'][1] = [400,650]

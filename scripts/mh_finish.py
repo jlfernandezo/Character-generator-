@@ -247,12 +247,23 @@ def fibers(recipe, tiles, path):
             )
             rgb = base * 1.12 + 5
         color = rgb * value[:, :, None]
-        if key != "lash":
-            gray = recipe.get("hair_gray", 0)
-            # Cluster grey fibres along their growth direction, preserving roots.
-            strand = np.sin(x*437+2*np.sin(6*y+23*x)) + .45*np.cos(213*x+3*y)
-            mix = np.clip(gray + gray*(1-gray)*strand, 0, 1)
-            color += (np.clip(149 + 22*value, 95, 215)[:,:,None] - color) * mix[:,:,None]
+        gray = recipe.get("hair_gray", 0)
+        if gray and key != "lash":
+            # Seed a separate field so canities never change the alpha atlas.
+            # Irregular short tufts follow the growth direction and break up
+            # the repeated beard UVs without imposing stripes on the jaw.
+            field = np.random.default_rng(recipe["seed"] + 71 + round(10000*x0+100*y0))
+            depth = 22 if key in ("beard", "moustache") else 7
+            jitter = map_coordinates(field.normal(size=(depth, max(8,w//3))),
+                                     [depth*y, (x+.012*np.sin(8*y+19*x))*w/3],
+                                     order=1, mode="reflect")
+            mix = np.clip(gray + 1.45*gray*(1-gray)*jitter, 0, 1)
+            if key.startswith("brow"):
+                mix *= .59
+            if key in ("beard", "moustache"):
+                mix *= .62 + .29*smooth((1-y)*3)
+            silver = np.clip(89 + 55*value + 25*jitter, 65, 210)
+            color += (silver[:,:,None] - color) * mix[:,:,None]
         rgba = np.dstack((color, 255 * a))
         atlas.paste(
             Image.fromarray(np.clip(rgba, 0, 255).astype("uint8")),

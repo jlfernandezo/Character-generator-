@@ -141,7 +141,7 @@ def fit(recipe, cfg, locked=(), *, guard_blink=False):
         # The controls it moves shape the head with or without the face rig. Measure with
         # the rig's lid model and keep the recipe's own rig (NPC and --rig sms2 need none).
         updated, report = fit(dict(recipe, face_rig='basic'), cfg, locked, guard_blink=guard_blink)
-        return dict(updated, face_rig=recipe['face_rig']), dict(report, lid_model='basic')
+        return dict(updated, face_rig=recipe['face_rig']), dict(report, lid_model='makehuman' if recipe.get('makehuman') else 'basic')
     target, expressive = measurements(cfg, allow_blink=guard_blink)
     shape = outline(cfg)
     glasses = bool(recipe.get('glasses'))

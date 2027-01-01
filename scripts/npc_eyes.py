@@ -42,7 +42,7 @@ def eye_colour(x, z, side, rgb, iris_size, pupil_size):
         return t*t*(3-2*t)
     def mix(a, b, amount):
         return a+(b-a)*amount[..., None]
-    sclera = np.array([.73,.69,.63])*(1-.26*u*u)[...,None]
+    sclera = np.array([.68,.644,.59])*(1-.26*u*u)[...,None]
     sclera = mix(sclera, [.42,.175,.13], ramp((-u-.67)/.31))
     fibres = .11*np.sin(29*angle+2*r)+.07*np.cos(53*angle-r)
     fibres += .12*np.sin(52*angle+3*r)+.09*np.cos(97*angle-2*r)
@@ -54,9 +54,9 @@ def eye_colour(x, z, side, rgb, iris_size, pupil_size):
     colour *= (.46+.54*ramp((top-z)/.29))[...,None]
     colour = mix(colour, [.035,.016,.012], .93*ramp(1-(top-z)/.092))
     colour = mix(colour, [.42,.21,.16], .46*ramp(1-(z-bottom)/.058))
-    glint = np.exp(-((dx-.175)**2+(dz-.145)**2)/.0065)
-    glint += .43*np.exp(-((dx+.16)**2+(dz+.14)**2)/.0027)
-    return mix(colour, [.98,.96,.89], .65*glint)
+    glint = np.exp(-((dx-.175)**2+(dz-.145)**2)/.0052)
+    glint += .29*np.exp(-((dx+.16)**2+(dz+.14)**2)/.0027)
+    return mix(colour, [.98,.96,.89], glint)
 
 
 def layout(size):
