@@ -32,6 +32,8 @@ El color y el relieve se proyectan desde una versión de 100.000 triángulos de 
 
 ### Pasajeros para SMS2
 
+Para que un pasajero de pie busque un apoyo durante el juego, consulta [agarre en Godot 4.5.1](godot/README.md). El modificador se instala en el juego después de importar los clips.
+
 `--rig sms2` exporta el NPC con el esqueleto de los pasajeros del simulador SMS2, el rig game engine de MakeHuman. Usa sus 53 nombres (`pelvis`, `spine_01`, `hand_l`, `ball_r`…), su jerarquía y los ejes de reposo de cada hueso: la palma es −X de `hand_l` y los dedos se cierran girando en −X. El nodo del esqueleto se llama `Esqueleto` y el personaje mira hacia +Y en Blender. El cuerpo queda en las mallas `piel`, `ropa`, `zapatos` y `pelo`, más `cejas` y `accesorios` si hay recortes. Todas comparten el material horneado.
 
 ```sh
