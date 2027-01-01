@@ -161,6 +161,17 @@ def build(config,limit,destination,source=None,photo_pbr=.8):
  if mode!='high' and any(d[0].startswith('ACC/') and not d[0].startswith('ACC/camera/') for d in data):
   from atlas import make_atlas
   data,uv=make_atlas(data,mats,mode,Path(destination).with_name('atlas.png'),config)
+ # Reflect the two forearm surfaces and the fitted prop together, after
+ # projecting the atlas so both LOD and high detail use the same frame.
+ if config.get('phone_hand')=='right':
+  for part in data:
+   s=part[0]
+   if s.startswith('10 Antebrazos ') or s.startswith('ACC/phone/'):
+    key=s.replace('LeftHand','RightHand') if s.startswith('ACC/') else s[:-1]+('L' if s.endswith('R') else 'R')
+    if s in uv:uv[key]=uv.pop(s)
+    part[0]=key
+    part[2]=(np.asarray(part[2])*[-1,1,1]).tolist()
+    part[3]=[f[::-1] for f in part[3]]
  groom.save(recipe,limit,Path(destination).parent)
  if recipe.get('makehuman') and limit==14000:
   from mh_finish import prepare

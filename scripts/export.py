@@ -149,6 +149,13 @@ if cap<32000:
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
+# Reserve articulated skin before distributing the rest of the budget.
+# A collapsed distal joint cannot be recovered by the contact solve.
+if npc and (cap<12000 or recipe['phone'] and cap<18000):
+ for i,(_,s,k) in enumerate(parts):
+  if s.startswith('10 Antebrazos') and k=='Piel':
+   gripping=recipe['phone'] and s.endswith(recipe.get('phone_hand','left')[0].upper())
+   priorities[i]=max(priorities[i],.36 if gripping else .25)
 preview=npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
 static_eyes=preview and natural and recipe.get('face_rig')=='none'
 if preview:
@@ -297,7 +304,7 @@ if kit:
   if ob.name in kit_source:counts[ob.name]=kit_setup(ob,*kit_source[ob.name])
  Path('kit-export.json').write_text(json.dumps(dict(parts={n:len(v) for n,v in counts.items()},morphs=sorted({m for v in counts.values() for m in v}),
   missing=sorted(ob.name for ob,s,k in parts if ob.name not in kit_source))))
-rig.movement(arm,demo,recipe['phone'])
+rig.movement(arm,demo,recipe['phone'] and recipe.get('phone_hand')!='right')
 frames=rig.hand_frames(hand,recipe,bones,scale)
 clips=json.loads(Path('poses.json').read_text()) if Path('poses.json').exists() else {}
 report=dict(axes={k:dict(flex_axis=[round(float(x),5) for x in v['flex_axis']],abd_axis=[round(float(x),5) for x in v['abd_axis']],

@@ -36,6 +36,14 @@ def phone_pose(recipe):
     return wrist-basis@heel(recipe),basis
 
 
+def device_frame(recipe):
+    origin,basis=phone_pose(recipe)
+    if recipe.get('phone_hand')=='right':
+        reflect=np.diag([-1.,1.,1.])
+        return reflect@origin,reflect@basis
+    return origin,basis
+
+
 def palm_map(recipe):
     o,b=phone_pose(recipe)
     hand=fit_arm(WRIST+palm_axes().T*8,recipe)*[-1,1,1]

@@ -46,7 +46,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','assets','nedo','phone_hand','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -79,10 +79,17 @@ def recipe(args):
   from assets import configure
   configure(c,getattr(args,'assets',None),args.base)
  action=getattr(args,'phone_action',None)
- if action or getattr(args,'smartphone',None) or getattr(args,'case_color',None):
+ side=getattr(args,'phone_hand',None)
+ if side or action or getattr(args,'smartphone',None) or getattr(args,'case_color',None):
   if args.phone is False:raise ValueError('No combinar --no-phone con un modelo, acción o color de teléfono')
   c['phone']=True
  if c['phone']:
+  side=side or c.get('phone_hand','left')
+  if side not in ('left','right'):raise ValueError('Mano de teléfono no válida')
+  if side=='right' and (c['bag'] or c['camera'] and (getattr(args,'camera_action',None) or c.get('camera_action','shoot'))=='shoot'):
+   raise ValueError('La bolsa o el disparador ocupan la derecha. Usa --phone-hand left.')
+  if side=='right':c['phone_hand']=side
+  else:c.pop('phone_hand',None)
   c['smartphone']=getattr(args,'smartphone',None) or c.get('smartphone','standard')
   if c['smartphone'] not in MODELS:raise ValueError('Modelo de teléfono no válido')
   if action or 'phone_action' in c or getattr(args,'demo',False):
@@ -94,6 +101,7 @@ def recipe(args):
    if not isinstance(c['case_color'],str) or not re.fullmatch('#?[a-fA-F0-9]{6}',c['case_color']):raise ValueError('Usa RRGGBB para --case-color')
    c['case_color']=c['case_color'].lstrip('#').lower()
  else:
+  c.pop('phone_hand',None)
   c.pop('smartphone',None)
   c.pop('case_color',None)
   c.pop('phone_action',None)
@@ -124,7 +132,8 @@ def main():
  ap.add_argument('--outfit',choices=OUTFITS,help='Aplicar el conjunto antes de las prendas y colores individuales')
  ap.add_argument('--camera-action',choices=('shoot','none'),help='Con --camera: incluir (shoot, por defecto) o no el clip Tomar_foto')
  ap.add_argument('--phone-action',choices=('read','browse','hold'),help='Leer, deslizar y tocar con el pulgar o solo sostener el teléfono')
- ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono en la mano izquierda')
+ ap.add_argument('--phone-hand',choices=('left','right'),help='Mano que sostiene el teléfono (left por defecto)')
+ ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono')
  ap.add_argument('--case-color',help='Color de la funda RRGGBB')
  ap.add_argument('--nedo',choices=('off',*fabric.SLOTS),help='Simular la caída en reposo antes de crear los niveles de detalle')
  ap.add_argument('--nedo-root',type=Path,help='Repositorio local de NeDO de confianza. También admite NEDO_ROOT')
@@ -214,8 +223,9 @@ def main():
   if args.poses:
    import hand
    clips=hand.clips(json.loads(args.poses.read_text()),c['joint_laxity'],hand.load_presets(*args.pose_presets),args.strict)
-   if c['phone'] and any(key['left'] is not None for clip in clips.values() for key in clip['keys']):
-    raise ValueError('El teléfono ocupa la mano izquierda. Usa right, deja left en rest o desactiva el teléfono con --no-phone.')
+   if c['phone'] and any(key[c.get('phone_hand','left')] is not None for clip in clips.values() for key in clip['keys']):
+    occupied='derecha' if c.get('phone_hand')=='right' else 'izquierda'
+    raise ValueError(f'El teléfono ocupa la mano {occupied}. Deja esa mano en rest o usa --no-phone.')
  except (OSError,ValueError) as e:ap.error(str(e))
  import npc
  if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')

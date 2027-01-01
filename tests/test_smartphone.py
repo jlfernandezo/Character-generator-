@@ -19,6 +19,14 @@ def recipe(**options):
 
 
 class SmartphoneTests(unittest.TestCase):
+    def test_phone_hand(self):
+        cfg=recipe(phone_hand='right')
+        self.assertTrue(cfg['phone'])
+        self.assertEqual(cfg['phone_hand'],'right')
+        for opts in [dict(bag=True),dict(camera=True),dict(phone=False)]:
+            with self.assertRaises(ValueError):
+                recipe(phone_hand='right',**opts)
+
     def test_models(self):
         self.assertNotIn('smartphone',recipe())
         self.assertEqual(recipe(phone=True)['smartphone'],'standard')
