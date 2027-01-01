@@ -127,7 +127,7 @@ class Contact:
         # Soften wrist compression during calls. Preserve a stronger
         # local influence at the fingertips through interrupted blends.
         if finish:
-            src[wrist] += 0.5 * (avg[wrist] - src[wrist])
+            src[wrist] += 0.35 * (avg[wrist] - src[wrist])
         take = np.isin(self.owner[first], self.indices) | wrist
         result = 0.2 * src + 0.8 * avg
         result[wrist] = src[wrist]
@@ -314,21 +314,35 @@ def align_arm(contact, clip, times):
         elbow = upper @ a
         end = elbow + fore @ b
         target = wrist @ correction
-        goal = end + wrist @ nominal[0] - target @ contact.center
-        if 'telefono' in clip['name']:
-            # Leave room for the pad on the glass between cheek and device.
+        calling = 'telefono' in clip['name']
+        if calling:
             rn, rh, rc = torso[index]
             offset = contact.rest[neck, :3, 3] + rn @ contact.rest[head, :3, 3] - contact.rest[clav, :3, 3]
             face = (skull @ (rn @ rh).T + offset) @ rc - contact.rest[ids[0], :3, 3]
-            normal = target @ contact.frame[:, 1]
-            back = (goal + target @ contact.center) @ normal
-            required = (face @ normal).max() + contact.half[1] + 0.012
-            goal += normal * (required - back)
-        length = np.linalg.norm(goal)
-        direction = goal / length
-        along = (length**2 + a @ a - b @ b) / (2 * length)
-        pole = elbow - direction * (direction @ elbow)
-        hinge = along * direction + np.sqrt(max(0, a @ a - along**2)) * pole / np.linalg.norm(pole)
+        # A small hand can require a wrist fold to reach the ear at the
+        # captured angle. Tilt the detachable case towards the forearm,
+        # solving both cheek clearance and the elbow again at each step.
+        attempts = 6 if calling and not contact.recipe else 1
+        for step in range(attempts):
+            goal = end + wrist @ nominal[0] - target @ contact.center
+            if calling:
+                normal = target @ contact.frame[:, 1]
+                back = (goal + target @ contact.center) @ normal
+                required = (face @ normal).max() + contact.half[1] + 0.012
+                goal += normal * (required - back)
+            length = np.linalg.norm(goal)
+            direction = goal / length
+            along = (length**2 + a @ a - b @ b) / (2 * length)
+            pole = elbow - direction * (direction @ elbow)
+            hinge = along * direction + np.sqrt(max(0, a @ a - along**2)) * pole / np.linalg.norm(pole)
+            if step == attempts - 1:
+                break
+            axis = target @ contact.rest[ids[2], :3, :3].T @ b
+            turn_to_arm = Rotation.from_matrix(swivel(axis, goal - hinge)).as_rotvec()
+            angle = np.linalg.norm(turn_to_arm)
+            if angle <= np.radians(58):
+                break
+            target = Rotation.from_rotvec(turn_to_arm * (1 - np.radians(58) / angle)).as_matrix() @ target
         up = swivel(elbow, hinge) @ upper
         low = swivel(end - elbow, goal - hinge) @ fore
         # Share twist with the forearm, keeping the solved wrist position.

@@ -99,3 +99,5 @@ python -B scripts/sms2_phone.py bajo.glb bajo-ajustado.glb --motion-reference al
 ```
 
 Usa la misma persona, animación base de tronco y fase. Cambia la malla y su perfil de anclaje juntos. El cambio no interpola la topología de los dedos. En llamadas, que se ajustan contra la cara de cada nivel, pospón el cambio hasta ocultar el dispositivo. Tras la compresión se corrigen también las normales de la mano que apuntan al hemisferio opuesto, conservando en PNG el mapa afectado.
+
+En llamada se vuelve a resolver el codo y el espacio contra la mejilla al inclinar la caja hacia el antebrazo. Se busca que el ángulo entre la prolongación del antebrazo y la mano no supere 58° en cinco correcciones. Es un objetivo geométrico para evitar pliegues de piel, no un diagnóstico anatómico. Al comparar niveles en lectura, mide también el centro del dispositivo respecto de la pelvis. La captura puede corregir la altura del cuerpo entero para apoyar cada suela en el piso.
