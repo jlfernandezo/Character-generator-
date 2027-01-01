@@ -216,6 +216,18 @@ if sum(counts)>cap:
   if number<=cap:break
   for (ob,s,k),keep in zip(parts,fixed):
    if not keep and tri(ob)>100 and s not in uv:reduce_mesh(ob,cap/number*.95)
+# Voxel remeshing followed by decimation can leave a detached triangle
+# between the fingers. Remove only islands with no connection to the skin.
+if npc:
+ import bmesh
+ for ob,s,k in parts:
+  if not (s.startswith('10 Antebrazos') and k=='Piel'):continue
+  bm=bmesh.new();bm.from_mesh(ob.data)
+  loose={v for f in bm.faces if len(f.verts)==3 and all(len(v.link_edges)==2 for v in f.verts) for v in f.verts}
+  if loose:
+   bmesh.ops.delete(bm,geom=list(loose),context='VERTS')
+   bm.to_mesh(ob.data);ob.data.update()
+  bm.free()
 # Collapsing across a tight finger crease can leave folded, intersecting
 # triangles. Relax only vertices on nonincident intersecting faces before
 # seating the handset and computing skin weights. Connectivity stays fixed.

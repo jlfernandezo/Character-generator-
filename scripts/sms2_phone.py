@@ -124,12 +124,28 @@ class Contact:
             self.acc(a['POSITION'])[self.used[use]] = self.xyz[use, :3]
         if self.recipe:
             return
-        take = np.isin(self.owner[first], self.indices)
-        result = (0.2 * src + 0.8 * avg)[weld]
+        # Soften wrist compression during calls. Preserve a stronger
+        # local influence at the fingertips through interrupted blends.
+        if finish:
+            src[wrist] += 0.5 * (avg[wrist] - src[wrist])
+        take = np.isin(self.owner[first], self.indices) | wrist
+        result = 0.2 * src + 0.8 * avg
+        result[wrist] = src[wrist]
+        distal = np.isin(self.owner[first], self.indices[2:12:3])
+        result[distal] = 0.5 * src[distal] + 0.5 * avg[distal]
+        result = result[weld]
         use = np.where(take[weld])[0]
         jj = np.argsort(-result[use][:, ids], axis=1)[:, :4]
         ww = np.take_along_axis(result[use][:, ids], jj, axis=1)
         ww /= ww.sum(axis=1, keepdims=True)
+        # Do not diffuse away the last majority-weight patch on a
+        # sparsely sampled phalanx. Keep all seam copies identical.
+        for bone in self.indices:
+            owned = ids[jj[:, 0]] == bone
+            if owned.any() and ww[owned, 0].max() <= 0.5:
+                patch = owned & (ww[:, 0] == ww[owned, 0].max())
+                ww[patch, 1:] *= 0.49 / (1.0 - ww[patch, :1])
+                ww[patch, 0] = 0.51
         self.acc(a['JOINTS_0'])[self.used[use]] = jj
         self.acc(a['WEIGHTS_0'])[self.used[use]] = ww
         self.bones[use], self.weights[use] = ids[jj], ww
@@ -329,6 +345,30 @@ def capture_frame(k):
     return center, basis
 
 
+def share_capture(contact, reference):
+    """Use one pre-fit capture for both LODs of the same passenger.
+
+    Independent retargets can put the device at different world positions.
+    Only share the browsing arm, leaving fingers to the per-mesh solver.
+    """
+    names = [bone + '_l' for bone in ('upperarm', 'lowerarm', 'hand')]
+    ids = [contact.names.index(n) for n in names]
+    other = [reference.names.index(n) for n in names]
+    if not np.allclose(contact.inverse[ids], reference.inverse[other], atol=1e-6):
+        raise ValueError('El brazo de referencia no corresponde al mismo esqueleto')
+    clips = {clip['name']: clip for clip in reference.doc.get('animations', [])}
+    for clip in contact.doc.get('animations', []):
+        name = clip['name']
+        if 'celular' not in name:
+            continue
+        if name not in clips:
+            raise ValueError('Falta la captura de referencia para ' + name)
+        times, rotations = reference.tracks(clips[name], other)
+        if not np.array_equal(times, contact.tracks(clip, ids)[0]):
+            raise ValueError('Duración de referencia distinta para ' + name)
+        contact.replace(clip, times, rotations, ids)
+
+
 def solve(contact):
     clips = contact.doc.get('animations', [])
     if not any('celular' in c['name'] for c in clips):
@@ -381,13 +421,18 @@ def main():
     parser.add_argument(
         '--recipe', type=Path, help='Receta con teléfono integrado. Sin receta ajusta la caja de SMS2.'
     )
+    parser.add_argument('--motion-reference', type=Path, help='Otro LOD animado de la misma persona, antes del ajuste')
     args = parser.parse_args()
+    if args.motion_reference and (args.recipe or args.motion_reference.resolve() == args.output.resolve()):
+        parser.error('Usa una referencia independiente con el teléfono desmontable')
     if args.output.suffix.lower() != '.glb':
         parser.error('Usa una ruta de salida .glb')
     if args.source.resolve() == args.output.resolve():
         parser.error('Usa otra ruta para la copia corregida')
     start = time.process_time()
     contact = Contact(args.source, json.loads(args.recipe.read_text()) if args.recipe else None)
+    if args.motion_reference:
+        share_capture(contact, Contact(args.motion_reference))
     solve(contact)
     import hand_atlas
 

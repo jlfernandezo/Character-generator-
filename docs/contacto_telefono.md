@@ -88,3 +88,14 @@ python -B tests/check_sms2_dynamic.py /tmp/ines/*-npc.glb /tmp/tomas/*-npc.glb
 Esta prueba recorre 289 poses por nivel en el espacio de la muñeca. Exige separación de la caja, apoyo a menos de 1,5 mm y más de 15 mm de recorrido de la yema junto al cristal. Después de aplicar las capturas hay que repetir las pruebas de Blender y Godot para revisar también el brazo, las transiciones y la piel contra sí misma.
 
 Si una falange de apoyo agota su giro y todavía cruza la caja desmontable, el ajuste proyecta una corrección máxima de 1 mm sobre los planos separadores antes de calcular el gesto del pulgar. Un ajuste incompatible se rechaza.
+
+## Captura compartida al cambiar de nivel
+
+En la ruta desmontable, dos capturas resueltas por separado pueden poner el celular en sitios distintos aun cuando coinciden las fases. Usa el mismo movimiento de referencia del brazo izquierdo para ambos niveles. La referencia es el GLB animado **antes** del ajuste. Se comprueban las matrices de enlace del brazo y la duración de cada clip de lectura. La solución de dedos y el archivo de anclaje siguen siendo propios de cada malla.
+
+```sh
+python -B scripts/sms2_phone.py alto.glb alto-ajustado.glb
+python -B scripts/sms2_phone.py bajo.glb bajo-ajustado.glb --motion-reference alto.glb
+```
+
+Usa la misma persona, animación base de tronco y fase. Cambia la malla y su perfil de anclaje juntos. El cambio no interpola la topología de los dedos. En llamadas, que se ajustan contra la cara de cada nivel, pospón el cambio hasta ocultar el dispositivo. Tras la compresión se corrigen también las normales de la mano que apuntan al hemisferio opuesto, conservando en PNG el mapa afectado.

@@ -53,3 +53,30 @@ class DetachableTests(unittest.TestCase):
             reseat(np.concatenate([finger, -finger]), half)
         with self.assertRaises(ValueError):
             reseat(finger - [0., 1., 0.], half)
+
+
+class CaptureTests(unittest.TestCase):
+    def test_lod_reference(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from sms2_phone import share_capture
+
+        def fixture():
+            return SimpleNamespace(
+                names=['upperarm_l', 'lowerarm_l', 'hand_l'],
+                inverse=np.repeat(np.eye(4)[None], 3, axis=0),
+                doc={'animations': [{'name': 'celular-loop'}, {'name': 'reposo'}]},
+                tracks=Mock(return_value=(np.arange(3), np.eye(3))),
+                replace=Mock(),
+            )
+
+        model, other = fixture(), fixture()
+        share_capture(model, other)
+        model.replace.assert_called_once()
+        self.assertEqual(model.replace.call_args.args[0]['name'], 'celular-loop')
+        other.tracks.return_value = (np.arange(4), np.eye(3))
+        with self.assertRaisesRegex(ValueError, 'Duración'):
+            share_capture(model, other)
+        other.inverse[0, 1, 3] = .1
+        with self.assertRaisesRegex(ValueError, 'esqueleto'):
+            share_capture(model, other)

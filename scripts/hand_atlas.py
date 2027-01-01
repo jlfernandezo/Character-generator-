@@ -47,10 +47,33 @@ def finish(contact):
     tone = pixels[area].sum(1) / max(base.sum(), 1)
     target = np.clip(tone, 0.88, 1.09)[:, None] * base
     pixels[area] = np.clip(np.clip(pixels[area], target - 5, target + 5), 0, 255)
-    # Lossless for colour so a new chroma subsampling pass cannot undo
-    # the repair. Leave every other atlas texel and map unchanged.
+    # JPEG chroma subsampling can also flip a near-tangent normal at
+    # a seam. Restore its upper hemisphere on the same footprint.
+    store_png(contact, source, pixels.reshape(image.height, image.width, 3))
+    material = doc['materials'][primitive['material']]
+    if 'normalTexture' in material:
+        source = doc['images'][doc['textures'][material['normalTexture']['index']]['source']]
+        view = doc['bufferViews'][source['bufferView']]
+        offset = view.get('byteOffset', 0)
+        normal = np.array(Image.open(BytesIO(contact.data[offset:offset + view['byteLength']])).convert('RGB'))
+        if normal.shape[:2] != (image.height, image.width):
+            raise ValueError('Los atlas de color y normales deben coincidir')
+        patch = area.reshape(normal.shape[:2]) & (normal[:, :, 2] < 128)
+        if patch.any():
+            normal[patch, 2] = 255 - normal[patch, 2]
+            store_png(contact, source, normal)
+
+
+def store_png(contact, source, pixels):
+    from io import BytesIO
+    from PIL import Image
+
+    doc = contact.doc
+    view = doc['bufferViews'][source['bufferView']]
+    offset = view.get('byteOffset', 0)
+    end = offset + view['byteLength']
     stream = BytesIO()
-    Image.fromarray(pixels.reshape(image.height, image.width, 3)).save(stream, format='PNG')
+    Image.fromarray(pixels).save(stream, format='PNG')
     data = stream.getvalue()
     source['mimeType'] = 'image/png'
     view['byteLength'] = len(data)

@@ -172,7 +172,10 @@ func _solve(sk: Skeleton3D, side: int, g: Dictionary) -> Dictionary:
 	var knuckle := sk.get_bone_rest(arm[3]).origin
 	var radius: float = space.rails[g.index].radius / (_local.basis * basis.x).length()
 	# Calibrated against skinned vertices from both 8k and 14k exports.
-	var offset := Vector3(sign_x * (radius + 0.321 * knuckle.y), 0.855 * knuckle.y, knuckle.z)
+	# Leave room at the thumb web on thicker posts after hand-weight smoothing.
+	var clearance := clampf((radius - 0.017) * 0.65, 0.0, 0.002)
+	var offset := Vector3(sign_x * (radius + 0.321 * knuckle.y + clearance),
+		0.855 * knuckle.y + 0.4 * clearance, knuckle.z)
 	var w: Vector3 = _inverse * g.point - basis * offset
 	var d := w.distance_to(s)
 	if d > (a + b) * 0.988 or d < maxf(absf(a - b), (a + b) * 0.34):
@@ -200,7 +203,7 @@ func _solve(sk: Skeleton3D, side: int, g: Dictionary) -> Dictionary:
 		if Space.overlaps(elbow, g.point, prop, prop + Vector3.UP * 0.12, 0.16):
 			return {}
 	return {"elbow": e, "wrist": w, "basis": basis, "offset": offset,
-		"alignment": basis.y.dot((w-e).normalized())}
+		"radius": radius, "alignment": basis.y.dot((w-e).normalized())}
 
 
 func _pose(sk: Skeleton3D, side: int, g: Dictionary) -> void:
@@ -240,7 +243,11 @@ func _pose(sk: Skeleton3D, side: int, g: Dictionary) -> void:
 			var bone := sk.find_bone("%s_0%d_%s" % [digit, j+1, SIDES[side]])
 			if bone >= 0:
 				var rest := sk.get_bone_rest(bone).basis.get_rotation_quaternion()
-				var curl := Quaternion(Vector3.LEFT, deg_to_rad(angles[j]))
+				var angle: float = angles[j]
+				# Open the metacarpal joints slightly for thicker tubes.
+				if j == 0 and digit in ["middle", "ring"]:
+					angle -= clampf((solution.radius - 0.019) * 1800.0, 0.0, 5.0)
+				var curl := Quaternion(Vector3.LEFT, deg_to_rad(angle))
 				sk.set_bone_pose_rotation(bone, sk.get_bone_pose_rotation(bone).slerp(
 					rest * curl, close))
 
