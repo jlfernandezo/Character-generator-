@@ -65,7 +65,23 @@ def shade(pack, pts, old):
         detail = sample(pack["photo_detail"], *q.T) / 255
         transfer = (rgba[:, :3] - target) * (1 - jaw[:, None]) + detail * jaw[:, None]
         target += transfer * visibility[:, None] * 0.78
-    return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)
+    # Preserve the local procedural complexion and suppress the neutral
+    # tile's second lip silhouette. A photo keeps its original transfer strength.
+    blend = .83 - .34*lip if "photo" in pack else .67 - .58*lip
+    return np.clip(old + (target - old) * (blend * alpha)[:, None], 0, 1)
+
+
+def expression_lines(pts, maturity):
+    """Soft relief in millimetres relative to eye spacing, never on the scalp."""
+    x, y, z = pts.T
+    u = abs(x)
+    fade = smooth((32-y)/20)
+    fan = np.exp(-((u-52)/7)**2) * smooth((u-45)/6)
+    folds = sum(np.exp(-((z+1+a*(u-44)) / 1.08)**2) for a in (.08, .47, .87))
+    brow = np.exp(-(x/32)**4)
+    furrows = sum(np.exp(-((z-h+.003*x*x+.59*np.sin(x/6+h))/1.20)**2)
+                  for h in (31, 37, 44))
+    return maturity * fade * (fan*folds + .58*brow*furrows)
 
 
 def missing_skin_samples(size, xyz, uv, triangles, covered):
@@ -97,12 +113,60 @@ def textile(material, bottom, top):
     return "wool", 1290, .084, .91
 
 
-def finish(pack, size, objects, key, face, eyes, albedo, roughness):
+def complete_face(size, xyz, uv, triangles, covered, positions, eyes, *layers):
+    """Fill subpixel islands from the nearest covered skin in 3D, across UV cuts."""
+    # A long sliver may run parallel to the texel rows without ever
+    # covering a centre. Seed the length, not just its midpoint.
+    extra, q = missing_skin_samples(size, xyz, uv, triangles, covered)
+    charts = uv[triangles]*size
+    a, b, c = charts.transpose(1,0,2)
+    ab, ac = b-a, c-a
+    area2 = abs(ab[:,0]*ac[:,1]-ab[:,1]*ac[:,0])
+    widths = np.max(np.linalg.norm(charts-np.roll(charts,1,axis=1), axis=2), axis=1)
+    narrow = (area2 < widths) & (widths > 2)
+    if narrow.any():
+        edges = triangles[narrow]
+        # Interpolate along the longest edge, inset towards the centre.
+        ids = np.linalg.norm(uv[edges]-uv[np.roll(edges,1,axis=1)],axis=2).argmax(1)
+        steps = np.ceil(widths[narrow]).astype(int)
+        index = np.repeat(np.arange(len(edges)), steps)
+        t = (np.arange(len(index)) - (np.cumsum(steps)-steps)[index] + .5)/steps[index]
+        def inset(field):
+            start = field[edges[np.arange(len(edges)),ids]]
+            end = field[edges[np.arange(len(edges)),ids-1]]
+            path = start[index]+t[:,None]*(end-start)[index]
+            return .93*path+.07*field[edges].mean(1)[index]
+        xy = np.clip((inset(uv)*size).astype(int), 0, size-1)
+        points = np.vstack((q, inset(xyz)))
+        extra, first = np.unique(np.r_[extra, xy[:,1]*size+xy[:,0]], return_index=True)
+        missing = ~np.isin(extra, covered)
+        extra, q = extra[missing], points[first[missing]]
+    centers = eyes.reshape(2, -1, 3).mean(1)
+    span = np.linalg.norm(centers[0] - centers[1])
+    x,y,z = ((q-centers.mean(0))/span).T
+    # Include the narrow islands under the ear and along the jaw. Their
+    # centres often sit behind the outer canthus after 8k simplification.
+    front = (abs(x)<1.55) & (y<2.35) & (z>-2.3) & (z<1.)
+    # Work in small batches to bound memory even with fragmented UVs.
+    dest = extra[front]
+    q = q[front]
+    for i in range(0, len(dest), 8):
+        local = q[i:i+8]
+        d = np.sum((local[:, None, :] - positions)**2, axis=2)
+        near = d.argmin(1)
+        ids = covered[near]
+        for layer in layers:
+            layer[dest[i:i+8]] = layer[ids]
+    return np.concatenate((covered,dest))
+
+
+def finish(pack, size, objects, key, face, eyes, albedo, roughness, normal=None, ao=None):
     centers = eyes.reshape(2, -1, 3).mean(1)
     scale = 64 / np.linalg.norm(centers[0] - centers[1])
     import mh_mouth
 
     fabrics = {k: pack[k] for k in ("cargo", "knit", "wool", "denim", "mesh", "jersey")}
+    face_ids = None
     for ob in objects:
         material = key(ob)[1]
         lip = material in ("Labio", "Bermellón")
@@ -134,22 +198,12 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
         elif ob == face:
             pts = (p - centers.mean(0)) * scale
             albedo[ids, :3] = shade(pack, pts, albedo[ids, :3])
-            if size <= 1024:
-                extra, q = missing_skin_samples(size, xyz, uv, tris, ids)
-                # Only touch front skin around the nose and mouth, never lids or scalp.
-                local = (q - centers.mean(0)) * scale
-                keep = (
-                    (np.abs(local[:, 0]) < 36)
-                    & (local[:, 1] < 16)
-                    & (local[:, 2] < -20)
-                    & (local[:, 2] > -79)
-                )
-                extra = extra[keep]
-                if extra.size:
-                    base = np.broadcast_to(pack["skin"] / 255, (len(extra), 3))
-                    albedo[extra, :3] = shade(pack, local[keep], base)
-                    ids = np.concatenate((ids, extra))
-            npc_skin.extend(size, ids, albedo)
+            lines = expression_lines(pts, float(pack.get("maturity", .16)))
+            albedo[ids, :3] *= 1 - .105*lines[:,None]
+            roughness[ids] = np.clip(roughness[ids] + .075*lines, .34, .84)
+            maps = [layer for layer in (albedo, roughness, normal, ao) if layer is not None]
+            face_ids = complete_face(size, xyz, uv, tris, ids, p, eyes, *maps) if size <= 1024 else ids
+            npc_skin.extend(size, face_ids, *maps)
         else:
             name, pitch, contrast, matte = textile(material, str(pack["bottom"]), str(pack["top"]))
             cloth = fabrics[name]
@@ -165,3 +219,4 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
                 albedo[ids, :3] * (1 + contrast * grain[:, None]), 0, 1
             )
             roughness[ids] = np.clip(matte + .032*grain, .54, .98)
+    return face_ids

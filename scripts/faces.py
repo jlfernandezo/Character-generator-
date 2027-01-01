@@ -49,7 +49,11 @@ def sculpt(points, recipe):
     width += (recipe.get('cheeks', 1.)-1)*band(162.6, 3.3)
     q[:, 0] += (x+1)*width*side
     volume = p.fullness + (.32 if female else 0) + 3*(recipe.get('cheeks', 1.)-1)
-    q[:, 1] += volume*band(162.8, 2.5)*np.exp(-((u-4.5)/1.95)**2)*front
+    # Round MakeHuman heads already have malar volume. Spread the added
+    # fullness down the cheek and avoid stretching the eyelids twice.
+    round_mh = recipe.get('face_shape') == 'round' and recipe.get('makehuman')
+    pad = .74*band(162.25, 3.) if round_mh else band(162.8, 2.5)
+    q[:, 1] += volume*pad*np.exp(-((u-4.5)/1.95)**2)*front
 
     # Shift the eyelids, irises and brows together, fading into the temples.
     eye = np.exp(-((u-3.1)/2.45)**4)*front
@@ -61,9 +65,11 @@ def sculpt(points, recipe):
     q[:, 0] += (x+1)*((p.nose_width-1)*nasal + (p.lip_width*recipe.get('mouth', 1.)-1)*lips)
     q[:, 2] += (z-160.3)*(p.lip_height-1)*lips
     if recipe.get('face_shape') == 'round':
-        # Carry the volume higher, taper the jaw and soften the mandibular angle.
+        if round_mh:
+            q[:, 0] += (x+1)*side*.022*(band(161.8, 3.25)-band(164.1, 3.15))
         q[:, 0] -= (x+1)*.036*side*band(158.4, 1.6)
-        q[:, 2] += .19*eye*band(167, 1.05)*(z-167) + .22*lips
+        stretch = .045 if round_mh else .19
+        q[:, 2] += stretch*eye*band(167, 1.05)*(z-167) + .22*lips
     if recipe.get('finish') == 'natural':
         # The mask follows the skin, oral cavity, facial landmarks and beard together.
         # Both the eye line and chin tip stay fixed when lengthening the midface.

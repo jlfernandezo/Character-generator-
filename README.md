@@ -6,7 +6,7 @@ Generador de hombres y mujeres animables para Blender y Godot. Parte de una rece
 
 ## NPC para juegos
 
-Para SMS2 puedes combinar [el ajuste multivista y el acabado MakeHuman](references/makehuman.md) en una sola exportación con `--makehuman`.
+Para SMS2 puedes combinar [el ajuste multivista y el acabado MakeHuman](references/makehuman.md) en una sola exportación con `--makehuman`. Admite `--triangles 14000 8000` con parpadeo y mirada mediante morfos del NPC.
 
 ![Nivel de 10.000 triángulos antes y después del horneado NPC](examples/NPC/Comparacion.jpg)
 

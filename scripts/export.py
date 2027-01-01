@@ -149,16 +149,22 @@ if cap<32000:
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
-preview=npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
+preview=npc and cap in (8000,14000) and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
 static_eyes=preview and natural and recipe.get('face_rig')=='none'
 if preview:
  for i,(ob,s,k) in enumerate(parts):
   if s=='01 Rostro' and k in ('Piel','Labio','Bermellón','Avellana'):priorities[i]*=1.32
+  if static_eyes and recipe.get('makehuman') and s=='04 Cuello' and k=='Piel':
+   priorities[i]*=2.1 if cap==8000 else 1.55
   if static_eyes and s=='01 Rostro' and k=='Piel':
    priorities[i]*=.91
    # Preserve the lid opening and nose silhouette while reducing the back of the head.
    front=[v.index for v in ob.data.vertices if v.co.y<-.050*height and .88*height<v.co.z<.95*height]
-   ob.vertex_groups.new(name='protect').add(front,.32,'REPLACE')
+   group=ob.vertex_groups.new(name='protect')
+   group.add(front,.32,'REPLACE')
+   if recipe.get('makehuman'):
+    jaw=[v.index for v in ob.data.vertices if v.co.y<-.016*height and .85*height<v.co.z<.88*height]
+    group.add(jaw,.26,'REPLACE')
   if static_eyes and k=='Avellana':
    ob['npc_eye_rgb']=color(recipe['eyes'])[:3]
    if not Path('photo.flag').exists():
@@ -180,6 +186,9 @@ for i,(ob,s,k) in enumerate(parts):
   priorities[i]*=1+4000/cap
  # The unthinned face skin must not take budget from the rest of the character.
  if face and s+'|'+k in face.get('equivalent',{}):priorities[i]*=face['equivalent'][s+'|'+k]/counts[i]
+if static_eyes and recipe.get('makehuman'):
+ for i,(_,s,k) in enumerate(parts):
+  if s=='01 Rostro' and k=='Pómulo':fixed[i]=True
 if sum(counts)>cap:
  # The two original bill panels contributed 8 triangles each to the
  # estimator. Pay for their closed edge from the 1% safety margin.
@@ -218,11 +227,13 @@ if static_eyes:
   skin_mesh.update()
  panel=next(o.data for o,s,k in parts if k=='Avellana')
  tree=BVHTree.FromPolygons([v.co for v in skin_mesh.vertices],[tuple(p.vertices) for p in skin_mesh.polygons])
+ import npc_eyes
+ offsets=npc_eyes.cornea()
  for v in panel.vertices:
   x,y,z=v.co
   hit=tree.ray_cast(Vector((x,-height,z)),Vector((0,1,0)))[0]
   if hit is not None:
-   v.co.y=hit.y-.00115*height
+   v.co.y=hit.y-offsets[v.index]*height
  panel.update()
  if recipe.get('makehuman'):
   # The two lash ribbons share the brow material. Fit their roots to the
@@ -372,6 +383,7 @@ studio.hide_viewport=True
 bpy.context.view_layer.objects.active=arm;arm.select_set(True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(fn+'.blend'),compress=True)
 for suffix,angle,frame in [('frente',-12,1),('espalda',154,1)]+([('prueba',18,71 if mobile else 25)] if demo else []):
+ if os.getenv('SKIP_PREVIEWS')=='1':break
  sc.frame_set(frame);view(angle);sc.render.filepath=os.path.abspath(fn+'-'+suffix+'.png')
  bpy.ops.render.render(write_still=True)
 if len(args)>4 and int(args[4]):

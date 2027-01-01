@@ -11,13 +11,14 @@ natural=recipe.get('finish')=='natural'
 fine=budget>=80000
 medium_hair=budget>=24000
 import os
-close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget==14000
+close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget in (8000,14000)
 if natural:
  brow_hair=mat('Cejas',recipe['hair'])
  whiskers=mat('Vello de barba',recipe['hair'])
  strands=mat('Hebras',recipe['hair'])
 basic=recipe.get('face_rig','none')=='basic'
 portrait_eye=close_preview and natural and not basic
+compact_groom=portrait_eye and recipe.get('makehuman')
 
 skin=mat('Piel','c48260',.53,0,.09); blush=mat('Pómulo','ba7255',.56,0,.08); crease=mat('Pliegues','985138')
 lip=mat('Labio','aa574a',.47);rose=mat('Bermellón','bc6759',.45)
@@ -54,7 +55,13 @@ def detail(x,z):
   dx=u-3.12
   socket=g((dx/1.69)**2)*g((z-.04)/.91)
   plane=8.12-.115*dx-.18*dx**2
-  y+=socket*(fc.eY(1,u,z)-plane+.15)
+  if recipe.get('makehuman'):
+   # Wrap the lids around the cap and fade the tangent before the temples.
+   y+=socket*(fc.eY(1,u,z)-plane+.10)
+   cap=g((dx/1.27)**2)*g((z-.02)/.56)
+   y+=.43*cap*clip(fc.gY(1,u,z)-.12-y,-.45,.45)
+   y+=.085*g((z+.54)/.24)*g((dx/1.44)**2)
+  else:y+=socket*(fc.eY(1,u,z)-plane+.15)
   arc=.49-.18*(dx-.16)**2
   y+=g((dx/1.57)**2)*(.105*g((z-arc-.13)/.21)-.105*g((z-arc-.42)/.16))
  return y
@@ -97,13 +104,26 @@ for s in [-1,1]:
  # contoured ears
  center=A([s*7.23,-.95,-1.0]);B=rot(-9,0,-s*61)
  def ear(a,b,c):return xyz(a*s,b,c)@B.T+center
- ball(skin,center,[1.69,.77,3.08],B,40,32)
- ball(blush,ear(.14,.62,.3),[1.18,.18,2.17],B)
- ball(crease,ear(-.12,.795,-.24),[.58,.07,.94],B)
- t=L(-1.16,3.74,55);tube(skin,ear(1.41*cos(t)+.22*sin(t),.53+.14*sin(t),2.64*sin(t)),A([.05,.24,.26,.18,.08])*(1+2.7*(recipe["helix_width"]-1)),n=12)
- for p in [[(.17,-1.86),(.34,-1.05),(.67,.3),(.31,1.17),(-.13,1.44)],[(.58,.54),(.72,1.16),(.56,1.79)],[(-.95,-.71),(-.52,-.4),(-.68,.34)]]:
-  pp=path(p,23);tube(skin,ear(pp[:,0],.82,pp[:,1]),[.045,.19,.17,.05])
+ if portrait_eye and recipe.get("makehuman"):
+  # A connected pinna replaces the stacked, collapsing tubes. From the
+  # back attachment, curl over the helix and return into the concha.
+  t=polar(10 if budget==8000 else 14)[None,:]
+  radius=A([.56,1.,.89,.61,.35])[:,None]
+  # Raised helix and antihelix, with a recessed concha. The lower
+  # lobe remains fuller and the outer ring still meets the temple.
+  depth=A([-.59,.12,.84,.65,.32])[:,None]+.16*g((radius-.61)/.12)*sin(t+.6)
+  rim=g((radius-.89)/.09)*(.5+.5*sin(t))
+  depth=depth+rim*(recipe['helix_width']-1)
+  grid(blush,ear(radius*(1.53*cos(t)+.22*sin(t)),depth,2.94*radius*sin(t)),True,True,s>0,resample=False)
+ else:
+  ball(skin,center,[1.69,.77,3.08],B,40,32)
+  ball(blush,ear(.14,.62,.3),[1.18,.18,2.17],B)
+  ball(crease,ear(-.12,.795,-.24),[.58,.07,.94],B)
+  t=L(-1.16,3.74,55);tube(skin,ear(1.41*cos(t)+.22*sin(t),.53+.14*sin(t),2.64*sin(t)),A([.05,.24,.26,.18,.08])*(1+2.7*(recipe["helix_width"]-1)),n=12)
+  for p in [[(.17,-1.86),(.34,-1.05),(.67,.3),(.31,1.17),(-.13,1.44)],[(.58,.54),(.72,1.16),(.56,1.79)],[(-.95,-.71),(-.52,-.4),(-.68,.34)]]:
+   pp=path(p,23);tube(skin,ear(pp[:,0],.82,pp[:,1]),[.045,.19,.17,.05])
  for key,first in ear_start.items():
+  if (geo.sec,key) not in meshes:continue
   chunks=meshes[(geo.sec,key)][0]
   for j in range(first,len(chunks)):
    chunks[j]=ear_points(chunks[j],recipe)
@@ -120,9 +140,7 @@ for s in [-1,1]:
   return .018*g(r/.52) if natural else 0.
  if portrait_eye:
   import npc_eyes
-  x,z=npc_eyes.panel(s)
-  if recipe.get('makehuman'):
-   z=z*(1-.31*recipe.get('smile',0.))-.073*recipe.get('smile',0.)
+  x,z=npc_eyes.opening(s,recipe) if recipe.get('makehuman') else npc_eyes.panel(s)
   y=front(x,z)+.06
   grid(iris,xyz(x,y,z),False,False,s>0,resample=False)
   if recipe.get('makehuman'):
@@ -196,7 +214,7 @@ for s in [-1,1]:
   t=L(0,1,24 if fine else 15 if medium_hair else 9)[None,:]
   x,z=brow(t)
   v=L(-1,1,6 if fine else 4 if medium_hair else 3)[:,None]
-  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.39 if portrait_eye else 1.)*(.9 if feminine else 1.12)
+  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.13 if portrait_eye else 1.)*(.9 if feminine else 1.12)
   z=z-v*half+s*.044*sin(4.2*t)
   groom.card(brow_hair,on(x,z,.053+.065*(1-v*v)), 'brow' if s==1 else 'brow2',s<0)
  else:
@@ -337,6 +355,10 @@ elif not natural:
    tube(rng.choice([hair,lock,glint,beard]),on(x,z,.132+.30*sin(pi*u)+.07*(1-u)),[.014,.035,.024,.004],n=4,cap=False)
 part('03 Cabello',geo.D,geo.M)
 hairline=PC([0,.31,.68,.81,.99,1.16,1.26,1.37,1.5,1.74,1.9,2.07,2.49,pi],[6.07,6.4,5.97,5.52,3.4,3.0,2.58,-1.48,-1.35,1.26,1.12,-3.57,-5.63,-6.04])
+if compact_groom:
+ # Soften the nearly vertical sideburn cut below the temple.
+ hairline=PC([0,.31,.68,.81,.99,1.11,1.23,1.38,1.5,1.74,1.9,2.07,2.49,pi],
+             [6.07,6.4,5.97,5.52,3.9,3.23,2.24,-1.12,-.58,1.26,1.12,-3.57,-5.63,-6.04])
 def cap(t,u):
  t=(t+pi)%(2*pi)-pi;z0=hairline(abs(t))+.105*sin(t*16)+.09*sin(8*t+.54)
  if natural and recipe['cut']=='swept' and not recipe['cap']:
@@ -346,6 +368,9 @@ def cap(t,u):
  # Add clearance to keep the scalp covered after simplification.
  p+=xyz(sin(t)*a,cos(t)*a,sin(u*pi/2))*max(0,.46-budget/74000)*smooth(u*10)[...,None]
  p+=xyz(.55*a*sin(t)-.8*u,.58*a*cos(t),1.22*u+.44*a*g(t/.8))*smooth((u+.012)*11)[...,None]
+ if compact_groom:
+  # Seat the edge just inside the skin, then lift the shaft gradually.
+  p-=xyz(sin(t)*a,cos(t)*a,0)*np.asarray((.14+.13*g((u-.08)/.17))*(1-smooth(u/.33)))[...,None]
  return p
 t=polar(192)[None,:];u=L(0,1,74)[:,None]
 grid(hair,cap(t,u),True,False,True)
@@ -357,11 +382,22 @@ if natural and recipe['cut']!='bald' and not recipe['cap']:
  count=48 if fine else 24 if medium_hair or close_preview else 12
  for i in range(count):
   a=(i+.5)*2*pi/count-pi
-  u=L(0,1,9 if fine else 6 if medium_hair else 4)[:,None]
-  t=a+L(-1,1,4 if medium_hair else 3)[None,:]*pi*1.65/count+np.sign(a)*.19*u
-  shell=cap(t,-.018+.6*u)
-  shell[...,2]-=(.72+.17*sin(a*22))*(1-u)**8
-  shell+=xyz(sin(t),cos(t),.36*u)*(.21+.31*sin(pi*u))[:,:,None]
+  if compact_groom:
+   # Allocate more of the existing samples to the steep temporal curve.
+   # Every card starts on the skull, then follows the same flow as the cap.
+   u=A([0.,.13,.42,1.])[:,None]
+   t=a+L(-1,1,3)[None,:]*pi*1.61/count
+   t=t+.24*sin(2*t)+np.sign(a)*(.24+.06*sin(i*2.7))*u
+   shell=cap(t,.55*u)
+   root=.58+.18*sin(9*t+i)+.08*sin(21*t)
+   shell[...,2]-=root*(1-u)**8
+   shell+=xyz(sin(t),cos(t),.22*u)*(.39-.23*u+.06*sin(i+u*6))[:,:,None]
+  else:
+   u=L(0,1,9 if fine else 6 if medium_hair else 4)[:,None]
+   t=a+L(-1,1,4 if medium_hair else 3)[None,:]*pi*1.65/count+np.sign(a)*.19*u
+   shell=cap(t,-.018+.6*u)
+   shell[...,2]-=(.72+.17*sin(a*22))*(1-u)**8
+   shell+=xyz(sin(t),cos(t),.36*u)*(.21+.31*sin(pi*u))[:,:,None]
   groom.card(strands,shell,'edge',True,i%2==1)
 def strand(p,nrm,width,depth,k,amount):
  nrm=unit(nrm);tang=unit(np.gradient(p,axis=0));side=unit(np.cross(tang,nrm));nrm=unit(np.cross(side,tang))
@@ -429,10 +465,15 @@ if recipe['cut']=='ponytail':
   guide[:,0]*=side
   if side<0:guide[:3,0]+=1.14
   core=.75 if natural and not recipe['cap'] else 1.
+  if compact_groom:
+   core=.43 if not recipe['cap'] else core
+   guide[0]=cap(side*.09,.28)
+   guide[1]=cap(side*.32,.105)
+   guide[2]=cap(side*.77,.042)
   line(hair,guide,A([.64,1.61,1.34,.85,.49,.28,.017])*core,A([.65,1.26,.97,.67,.39,.22,.015])*core,n=16,h=33,ref=[1,0,0])
   if natural and not recipe['cap']:
    u=L(0,1,19 if fine else 11 if medium_hair else 6)[:,None]
-   for i in range(3 if medium_hair else 1):
+   for i in range(3 if medium_hair else 2 if compact_groom else 1):
     p=path(guide,len(u))[:,None,:]
     f=L(-1,1,6 if medium_hair else 3)[None,:]
     spread=val([1.22,1.76,1.32,1.04,.64,.42,.045],u)
@@ -441,6 +482,9 @@ if recipe['cut']=='ponytail':
     dx,_,dz=np.gradient(p[:,0],axis=0).T
     norm=np.maximum(1e-6,np.hypot(dx,dz))[:,None]
     width=(f+.28*(i-1))*spread
+    if compact_groom:
+     width=spread*(.86*f + (.22 if i==0 else -.27) + .09*sin(8*u+side))
+     lift=lift*(.67 if i==0 else .81)
     p=p+xyz(-side*dz[:,None]/norm*width,lift*(1-.46*f*f)+.1*i,
             side*dx[:,None]/norm*width+.13*sin(8*u+f)-.33*u*i)
     groom.card(strands,p,'lock' if i==0 else 'wisp',side<0,i==2)
@@ -455,7 +499,7 @@ if recipe['cut']=='ponytail':
        val([.69,1.32,1.1,.88,.58,.28,0],u)+wisps.uniform(.08,.33)*sin(pi*u),
        -wisps.uniform(-.15,.86)*u+.15*sin(9*u+j))
      grid(lock if j%3 else glint,p,False,False,side<0,resample=False)
-  for j in range(5):
+  for j in range(0 if compact_groom else 5):
    p=path(guide,35);u=L(0,1,35)
    p+=xyz(side*(j-2)*.46*(1-u),val([.7,1.16,.91,.57,.31,.15,0],u),.15*sin(7*u+j))
    tube(glint if j==2 else lock,p,[.08,.19,.103,.055,.004],n=6)

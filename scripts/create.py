@@ -46,7 +46,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','skin_age','assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -62,10 +62,12 @@ def recipe(args):
   c['outer']='none'
  for key in DEFAULT:
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
- for key in ('makehuman','smile'):
+ for key in ('makehuman','smile','skin_age'):
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
  if type(c.get('makehuman',False))!=bool or type(c.get('smile',0)) not in (int,float) or not 0<=c.get('smile',0)<=1:
   raise ValueError('Revisa --makehuman y --smile (0 a 1)')
+ if 'skin_age' in c and (not c.get('makehuman') or type(c['skin_age'])!=int or not 18<=c['skin_age']<=85):
+  raise ValueError('--skin-age requiere --makehuman y una edad adulta entre 18 y 85')
  if (c['cut']=='waves' or c.get('smile')) and not c.get('makehuman'):
   raise ValueError('waves y --smile requieren --makehuman')
  if c['cut']=='waves' and c['cap']:raise ValueError('Usa waves sin gorra')
@@ -151,13 +153,15 @@ def main():
   else:ap.add_argument('--'+key,type=type(value))
  ap.add_argument('--calibrate-views',type=Path,nargs='+',help='JSON de control frontal y oblicuos en el mismo orden')
  ap.add_argument('--fit-views',type=Path,nargs='+',help='Una o dos referencias oblicuas con --fit-face')
- ap.add_argument('--makehuman',action=argparse.BooleanOptionalAction,default=None,help='Acabado MakeHuman para NPC SMS2 de 14000 triángulos')
+ ap.add_argument('--makehuman',action=argparse.BooleanOptionalAction,default=None,help='Acabado MakeHuman para NPC SMS2 de 8000 o 14000 triángulos')
+ ap.add_argument('--skin-age',type=int,help='Marcas de expresión de la piel adulta MakeHuman (18 a 85)')
  ap.add_argument('--smile',type=float,help='Sonrisa en reposo del retrato MakeHuman (0 a 1)')
  ap.add_argument('--fit-face',type=Path,help='Ajustar proporciones desde el JSON de detect_face.py')
  ap.add_argument('--photo-pbr',type=float,help='Intensidad de relieve y rugosidad de la foto (0–1, por defecto 0.8)')
  ap.add_argument('--skin-photo',type=Path,help='JSON local con fotografía frontal y puntos de la cara')
  ap.add_argument('--portrait',action='store_true',help='Añadir retratos frontal y tres cuartos de cada nivel')
  ap.add_argument('--demo',action='store_true',help='Incluir el clip de diagnóstico en los archivos finales')
+ ap.add_argument('--skip-previews',action='store_true',help='Omitir PNG de estudio y NPC en lotes (conserva los GLB y .blend)')
  ap.add_argument('--samples',type=int,default=8)
  ap.add_argument('--npc',action='store_true',help='Añadir por nivel un GLB para juego con un solo material horneado desde 100.000 triángulos (admite desde 4000)')
  ap.add_argument('--npc-texture',type=int,default=1024,help='Lado de las texturas del NPC: 512, 1024 o 2048')
@@ -222,9 +226,9 @@ def main():
  if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
  rig=None if args.rig=='generador' else args.rig
  # Only the SMS2 NPC prototype uses fixed eye panels, never a morphable avatar.
- if rig!='sms2' or args.avatar_kit or c['triangles']!=[14000] or c['finish']!='natural':
+ if rig!='sms2' or args.avatar_kit or not set(c['triangles']) <= {8000,14000} or c['finish']!='natural':
   os.environ.pop('SMS2_CLOSE_PREVIEW',None)
-  if c.get('makehuman'):ap.error('--makehuman requiere --npc --rig sms2 --finish natural --triangles 14000 sin --avatar-kit')
+  if c.get('makehuman'):ap.error('--makehuman requiere --npc --rig sms2 --finish natural --triangles 14000 u 8000 sin --avatar-kit')
  elif c.get('makehuman'):
   import mh_finish
   if not mh_finish.installed():ap.error('Faltan muestras de MakeHuman. Ejecuta python3 -B scripts/setup_makehuman.py --download')
@@ -263,7 +267,7 @@ def main():
    if addon:cmd.append(addon)
    logfile=tmp/'build.log'
    with logfile.open('w') as log:
-    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0','KIT':'1' if kit else '0'})
+    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0','KIT':'1' if kit else '0','SKIP_PREVIEWS':str(int(args.skip_previews))})
    if result.returncode:raise SystemExit(logfile.read_text(errors='replace')[-3500:]+'\nFalló Blender')
   if args.npc:
    # The bake reads folds, seams and the face from a dense build of the same recipe.
@@ -312,7 +316,7 @@ def main():
    if results and results[0]['joint_limits']!=report['joint_limits']:raise ValueError('Cambiaron los límites articulares entre LOD')
    if args.npc:
     glb=tmp/(stem+'-npc.glb')
-    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'),rig)
+    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,None if args.skip_previews else tmp/(stem+'-npc.png'),rig)
     npc.patch(glb,None if rig else limits)
     report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report,rig),**info}
     if stem in kits:
