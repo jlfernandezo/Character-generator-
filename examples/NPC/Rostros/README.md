@@ -22,6 +22,18 @@ Se activaron `--cap --hair-gray .65 --skin-age 66` con el reloj del preset. En l
 
 ![Iteraciones del horneado de Tomás](Tomas.jpg)
 
+## Inés · semilla 75 · atlas de 1.024
+
+Las filas muestran la base, el primer ajuste y el segundo a 13.832 triángulos en la rama. El segundo corrige la doble expansión de los párpados en caras redondas de MakeHuman y reparte el volumen de la mejilla más abajo. La apertura central dividida por la separación de los ojos pasó de 0,16258 a 0,14644 entre las dos iteraciones. La silueta del pómulo aún es angulosa a 42°.
+
+![Inés antes y en dos iteraciones](Ines.jpg)
+
+## Darío · semilla 183 · atlas de 1.024
+
+Arriba la base y abajo la rama. Desaparece la marca clara bajo el ojo en la mejilla. La mandíbula sigue siendo ancha y la nariz gana proyección, alejándose de la referencia de profundidad común.
+
+![Darío antes y después](Dario.jpg)
+
 ## Mediciones previas a la reducción
 
 Se midió en el meridiano frontal la diferencia de profundidad entre la punta nasal y la altura de los ojos, dividida por la distancia entre los centros de los paneles. Como control del orden de magnitud se usó la columna central de `depth.jpg` de MakeHuman, con 0,025 cm por nivel y una separación nominal de 6,4 cm. Da 0,26172. El mapa también participa en la generación, así que esta comparación no es una validación independiente ni un criterio de atractivo o de realismo. La forma de la nariz, el tono o el sexo no determinan un objetivo individual.

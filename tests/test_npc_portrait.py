@@ -7,6 +7,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import create
+import faces
 import mh_bake
 import npc_eyes
 
@@ -14,6 +15,14 @@ import npc_eyes
 class NPCPortrait(unittest.TestCase):
     def setUp(self):
         self.recipe = dict(create.DEFAULT, makehuman=True)
+
+    def test_round_makehuman_lids(self):
+        points = np.array([[2.1, 12., 167.5], [2.1, 12., 166.5]])
+        recipe = dict(self.recipe, face_shape="round")
+        opening = np.ptp(faces.sculpt(points, recipe)[:, 2])
+        original = np.ptp(faces.sculpt(points, dict(recipe, makehuman=False))[:, 2])
+        self.assertTrue(1. < opening < 1.06)
+        self.assertGreater(original, opening + .10)
 
     def test_expression_limits(self):
         for smile in (0., 1.):

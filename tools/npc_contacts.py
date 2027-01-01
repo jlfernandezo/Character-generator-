@@ -34,3 +34,5 @@ for name, p in [("rest",rest), *npc_eyes.poses(rest)]:
                         max_mm=round(values.max(),3),
                         wrong_side=int(np.sum(values>0 if name=="blink" else values<0)))
 print("CONTACT", json.dumps(report))
+if any(state["wrong_side"] for state in report.values()):
+    raise RuntimeError("Eye surface crosses the reduced face in a sampled pose")
