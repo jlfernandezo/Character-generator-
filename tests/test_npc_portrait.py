@@ -49,6 +49,39 @@ class NPCPortrait(unittest.TestCase):
         self.assertLess(moved[0,2], p[0,2])
         np.testing.assert_array_equal(moved[1], p[1])
 
+    def test_subpixel_island_gets_matching_pbr_across_uv_cut(self):
+        uv = np.array([[.10,.10],[.11,.10],[.10,.11]])
+        xyz = np.array([[.4,0,0], [.44,0,0], [.4,0,.1]])
+        eyes = np.array([[-.5,0,0],[.5,0,0]])
+        covered = np.array([2,15])
+        positions = np.array([[-.5,0,0],[.41,0,0]])
+        roughness = np.arange(16, dtype=float)
+        normal = np.arange(16*3, dtype=float).reshape(16,3)
+        ids = mh_bake.complete_face(4, xyz, uv, np.array([[0,1,2]]), covered,
+                                    positions, eyes, roughness, normal)
+        np.testing.assert_array_equal(ids, [2,15,0])
+        np.testing.assert_array_equal(normal[0], normal[15])
+        self.assertEqual(roughness[0], 15.)
+        np.testing.assert_array_equal(roughness[1:], np.arange(1,16))
+
+    def test_grey_tufts_preserve_card_coverage(self):
+        import tempfile
+        from unittest.mock import patch
+        from PIL import Image
+        import mh_finish
+        tiles = {"beard": (0.,0.,.08,.05), "moustache": (.08,0.,.12,.05)}
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+                mh_finish, "tile", return_value=np.full((32,32),120.)):
+            def sample(gray):
+                path = Path(folder) / "fibres.png"
+                mh_finish.fibers(dict(self.recipe, hair_gray=gray), tiles, path)
+                with Image.open(path) as im:
+                    return np.asarray(im.crop((0,0,246,102)))
+            dark, grey = sample(0.), sample(.65)
+            np.testing.assert_array_equal(dark[:,:,3],grey[:,:,3])
+            np.testing.assert_array_equal(grey,sample(.65))
+            self.assertGreater(grey[:,:,:3].mean(),dark[:,:,:3].mean())
+
     def test_age_only_on_face(self):
         p = np.array([[0,0,31], [0,80,31], [0,0,-62], [31,0,0]],float)
         np.testing.assert_array_equal(mh_bake.expression_lines(p, 0), 0.)

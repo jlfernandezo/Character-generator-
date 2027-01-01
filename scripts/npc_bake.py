@@ -672,7 +672,8 @@ if eye_panel is not None:
     if os.path.exists('portrait.npz'):
         import mh_bake
         with np.load('portrait.npz') as pack:
-            mh_bake.finish(pack, SIZE, pieces, key, face, positions(eye_panel), albedo, skin_roughness)
+            covered = mh_bake.finish(pack, SIZE, pieces, key, face, positions(eye_panel),
+                                     albedo, skin_roughness, flat_normal, ao)
     npc_eyes.shade_skin(albedo.reshape(SIZE, SIZE, 4), loop_xyz, loop_uv,
                         triangles, positions(eye_panel))
     if 'npc_skin_rgb' in eye_panel:

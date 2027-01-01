@@ -113,12 +113,33 @@ def textile(material, bottom, top):
     return "wool", 1290, .084, .91
 
 
-def finish(pack, size, objects, key, face, eyes, albedo, roughness):
+def complete_face(size, xyz, uv, triangles, covered, positions, eyes, *layers):
+    """Fill subpixel islands from the nearest covered skin in 3D, across UV cuts."""
+    extra, q = missing_skin_samples(size, xyz, uv, triangles, covered)
+    centers = eyes.reshape(2, -1, 3).mean(1)
+    span = np.linalg.norm(centers[0] - centers[1])
+    x,y,z = ((q-centers.mean(0))/span).T
+    front = (abs(x)<.95) & (y<.46) & (z>-1.55) & (z<1.)
+    # Work in small batches to bound memory even with fragmented UVs.
+    dest = extra[front]
+    q = q[front]
+    for i in range(0, len(dest), 8):
+        local = q[i:i+8]
+        d = np.sum((local[:, None, :] - positions)**2, axis=2)
+        near = d.argmin(1)
+        ids = covered[near]
+        for layer in layers:
+            layer[dest[i:i+8]] = layer[ids]
+    return np.concatenate((covered,dest))
+
+
+def finish(pack, size, objects, key, face, eyes, albedo, roughness, normal=None, ao=None):
     centers = eyes.reshape(2, -1, 3).mean(1)
     scale = 64 / np.linalg.norm(centers[0] - centers[1])
     import mh_mouth
 
     fabrics = {k: pack[k] for k in ("cargo", "knit", "wool", "denim", "mesh", "jersey")}
+    face_ids = None
     for ob in objects:
         material = key(ob)[1]
         lip = material in ("Labio", "Bermellón")
@@ -153,22 +174,9 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
             lines = expression_lines(pts, float(pack.get("maturity", .16)))
             albedo[ids, :3] *= 1 - .105*lines[:,None]
             roughness[ids] = np.clip(roughness[ids] + .075*lines, .34, .84)
-            if size <= 1024:
-                extra, q = missing_skin_samples(size, xyz, uv, tris, ids)
-                # Only touch front skin around the nose and mouth, never lids or scalp.
-                local = (q - centers.mean(0)) * scale
-                keep = (
-                    (np.abs(local[:, 0]) < 36)
-                    & (local[:, 1] < 16)
-                    & (local[:, 2] < -20)
-                    & (local[:, 2] > -79)
-                )
-                extra = extra[keep]
-                if extra.size:
-                    base = np.broadcast_to(pack["skin"] / 255, (len(extra), 3))
-                    albedo[extra, :3] = shade(pack, local[keep], base)
-                    ids = np.concatenate((ids, extra))
-            npc_skin.extend(size, ids, albedo)
+            maps = [layer for layer in (albedo, roughness, normal, ao) if layer is not None]
+            face_ids = complete_face(size, xyz, uv, tris, ids, p, eyes, *maps) if size <= 1024 else ids
+            npc_skin.extend(size, face_ids, *maps)
         else:
             name, pitch, contrast, matte = textile(material, str(pack["bottom"]), str(pack["top"]))
             cloth = fabrics[name]
@@ -184,3 +192,4 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
                 albedo[ids, :3] * (1 + contrast * grain[:, None]), 0, 1
             )
             roughness[ids] = np.clip(matte + .032*grain, .54, .98)
+    return face_ids

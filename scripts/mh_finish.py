@@ -206,14 +206,18 @@ def fibers(recipe, tiles, path):
         elif key in ("beard", "moustache"):
             u = x + 0.013 * np.sin(9 * y + 11 * x)
             grain = read("beard", abs((u * 3.7) % 2 - 1), y)
-            a = (
-                (0.69 + 0.42 * grain + 0.24 * noise)
-                * smooth((y + 0.06 * noise) * 6)
-                * smooth((1 - y + 0.04 * noise) * 7)
-            )
-            a *= smooth((0.5 - abs(x - 0.5) + 0.02 * noise) * 13)
-            value = 0.8 + 0.43 * grain + 0.21 * noise
-            rgb = base * 1.22 + 4
+            # Break up the alpha-test boundary with curved, oriented tufts.
+            # A local random stream keeps the neighbouring cards unchanged.
+            hair = np.random.default_rng(recipe["seed"] + 173)
+            rows = 18 if key == "beard" else 6
+            bend = x + .006*np.sin(16*x+13*y)+.003*np.sin(31*x-17*y)
+            tuft = map_coordinates(hair.normal(size=(rows, w//3)),
+                                   [rows*y, bend*w/3], order=1, mode="reflect")
+            body = smooth((y + .026*tuft)*5.2)*smooth((1-y + .031*tuft)*6)
+            body *= smooth((.5-abs(x-.5)+.014*tuft)*13)
+            a = body*(.60+.26*grain+.23*tuft+.13*noise)
+            value = .78+.51*grain+.31*tuft+.16*noise
+            rgb = base*1.27+5
         else:
             u = x + 0.022 * np.sin(7 * y + x * 3)
             stripe = (

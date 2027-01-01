@@ -20,7 +20,11 @@ func review():
         root.add_child(lamp)
         lamp.rotation_degrees = Vector3(spec[0], spec[1], 0)
         lamp.light_energy = spec[2]
-    for file in OS.get_cmdline_user_args():
+    var files = OS.get_cmdline_user_args()
+    var animate = files.has("--motion")
+    if animate:
+        files.remove_at(files.find("--motion"))
+    for file in files:
         var loader = GLTFDocument.new()
         var state = GLTFState.new()
         if loader.append_from_file(file, state) != OK:
@@ -52,6 +56,9 @@ func review():
         var views = {"front":0, "oblique":42, "profile":90, "room":12}
         if motions.has("blink"):
             views.merge({"lookLeft":0, "half":0, "blink":0, "lookRight":0})
+        if animate and motions.has("blink"):
+            for frame in 40:
+                views["frame%02d" % frame] = 0
         for label in views:
             var room = label == "room"
             var angle = deg_to_rad(views[label])
@@ -59,10 +66,20 @@ func review():
             cam.fov = 38 if room else 19
             cam.position = target + Vector3(sin(angle),0,-cos(angle)) * (3.4 if room else 1.1)
             cam.look_at(target)
+            var weights = {}
+            if label.begins_with("frame"):
+                var f = float(label.trim_prefix("frame"))
+                weights.blink = smoothstep(12., 15., f)*(1.-smoothstep(16., 20., f))
+                weights.lookLeft = smoothstep(1., 5., f)*(1.-smoothstep(8., 12., f))
+                weights.lookRight = smoothstep(21., 25., f)*(1.-smoothstep(30., 37., f))
+            elif label == "half":
+                weights.blink = 0.5
+            else:
+                weights[label] = 1.
             for m in meshes:
                 for i in m.get_blend_shape_count():
                     var shape = m.mesh.get_blend_shape_name(i)
-                    m.set_blend_shape_value(i, 0.5 if label=="half" and shape=="blink" else float(shape==label))
+                    m.set_blend_shape_value(i, weights.get(shape, 0.))
             await process_frame
             await RenderingServer.frame_post_draw
             if root.get_texture().get_image().save_png(file.get_basename()+"-"+label+".png") != OK:

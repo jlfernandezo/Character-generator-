@@ -61,6 +61,8 @@ En el GLB terminado en `-npc.glb`, anima el peso `blink` de piel y cejas de 0 a 
 
 ### Comprobación reproducible
 
+Consulta las [capturas de Godot y las mediciones por plantilla](../examples/NPC/Rostros/README.md).
+
 Desde la raíz, con los recursos instalados y Godot 4.5.1 en PATH, usa un directorio vacío para el proyecto de revisión. Para guardar las imágenes hace falta una pantalla real o virtual y renderizado activo.
 
 ```sh
