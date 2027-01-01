@@ -74,3 +74,15 @@ En Blender 4.3.2, el fotograma 96 de `celular-loop` se renderizó con tres cáma
 - [Caja desmontable, antes y después](../examples/Smartphones/sms2-caja.jpg)
 - [Atlas, antes y después](../examples/Smartphones/sms2-atlas.jpg)
 - [Deslizamiento y toque en el atlas de 8k, vídeo de 3,3 s](../examples/Smartphones/contacto.mp4)
+
+## Regresión de manos con retratos MakeHuman
+
+El nivel de retrato usa la misma reducción de los antebrazos que el NPC estándar. Un corte lateral por fracción de la estatura protegía el meñique pero podía dejar al índice sin superficie de apoyo en un cuerpo estrecho. Para reproducir la comprobación sin capturas ni geometría del juego, tras instalar las muestras de MakeHuman:
+
+```sh
+python -B scripts/create.py --npc --rig sms2 --detail low --finish natural --triangles 8000 14000 --skip-previews --samples 2 --npc-texture 512 --makehuman --preset ines --skin-age 34 --out /tmp/ines
+python -B scripts/create.py --npc --rig sms2 --detail low --finish natural --triangles 8000 14000 --skip-previews --samples 2 --npc-texture 512 --makehuman --preset tomas --skin-age 66 --hair-gray .65 --cap --watch --out /tmp/tomas
+python -B tests/check_sms2_dynamic.py /tmp/ines/*-npc.glb /tmp/tomas/*-npc.glb
+```
+
+Esta prueba recorre 289 poses por nivel en el espacio de la muñeca. Exige separación de la caja, apoyo a menos de 1,5 mm y más de 15 mm de recorrido de la yema junto al cristal. Después de aplicar las capturas hay que repetir las pruebas de Blender y Godot para revisar también el brazo, las transiciones y la piel contra sí misma.

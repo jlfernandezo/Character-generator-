@@ -150,7 +150,8 @@ if cap<32000:
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
 # Reserve articulated skin before distributing the rest of the budget.
-# A collapsed distal joint cannot be recovered by the contact solve.
+# Use the same reduction with portrait eyes. A lateral cutoff favours the
+# little finger and can erase the index or thumb contact surface.
 if npc and (cap<12000 or recipe['phone'] and cap<18000):
  for i,(_,s,k) in enumerate(parts):
   if s.startswith('10 Antebrazos') and k=='Piel':
@@ -179,10 +180,6 @@ if preview:
     ob['npc_skin_seed']=str(recipe['seed'])
    ob['npc_iris']=recipe['iris_size']
    ob['npc_pupil']=recipe['pupil_size']
-  if s.startswith('10 Antebrazos') and k=='Piel':
-   # Concentrate collapses on the forearm instead of the fingertips.
-   distal=[v.index for v in ob.data.vertices if abs(v.co.x)>.255*height and v.co.z<.55*height]
-   ob.vertex_groups.new(name='protect').add(distal,.32,'REPLACE')
 # Reserve the exact panel cost before allocating the remaining triangles.
 # Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
 fixed=np.array([(recipe.get('makehuman') and s=='01 Rostro' and k in ('Labio','Bermellón')) or (static_eyes and k=='Avellana') or k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
