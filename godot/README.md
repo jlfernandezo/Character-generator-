@@ -1,6 +1,6 @@
 # Apoyos de pie en Godot 4.5.1
 
-Copia `standing/` al proyecto del juego. La exportación sigue usando `--npc --rig sms2`. El modificador se ejecuta después de la animación sobre los 53 huesos del rig game engine de MakeHuman. No edita los GLB, sus materiales, sus pesos ni las pistas. Al cambiar de LOD con otro Skeleton3D libera el modificador anterior y vincula el nuevo.
+Copia `standing/` al proyecto del juego. La exportación sigue usando `--npc --rig sms2`. El modificador se ejecuta después de la animación sobre los 53 huesos del rig game engine de MakeHuman. No edita los GLB, sus materiales, sus pesos ni las pistas. Al cambiar de LOD, vincula primero el nuevo Skeleton3D en el mismo coche. Sincroniza la fase del clip y la transformación. Llama a `nuevo.inherit_grips(anterior)` antes de retirar el modelo anterior. Si devuelve false, libera el anterior con `detach()` y deja que el nuevo vuelva a buscar.
 
 ## Contrato para cualquier vehículo
 
@@ -47,7 +47,7 @@ if p.get("grip"):
 
 En `game/scripts/main.gd`, junto a `passengers.update`, pasa la aceleración de `game/scripts/train.gd` (`train.accel`) proyectada sobre el sentido de avance en cada coche, típicamente `Vector3.FORWARD * train.accel`. Revisa el signo en coches invertidos. Al anunciar la bajada, pon `standing = false` antes de caminar y deja correr el modificador hasta que libere. Retíralo antes de devolver el NPC al andén. Sincroniza también la ocupación de viajeros en tránsito y sentados, incluidos los que duermen por distancia.
 
-`game/scripts/passenger_layout.gd` ya entrega `barras` en X,Z. No inviertas Z otra vez. Conserva sus plazas revisadas y sus rutas. El adaptador supone un tramo vertical continuo 1,04–1,60 m sobre el piso y radio 20 mm. Verifica cada modelo antes de activar, especialmente tubos cortos y grupos de tres. Añade extremos reales de horizontales y anillas y cajas de asiento desde la geometría de cada flota. Varias plazas del AS-02 quedan lejos de los postes. No se generan apoyos imaginarios. No hace falta editar los clips ni `passenger_poses.gd`.
+`game/scripts/passenger_layout.gd` ya entrega `barras` en X,Z. No inviertas Z otra vez. Conserva sus plazas revisadas y sus rutas. Antes de vincular pasajeros, corrige cada centro redondeado con `refine_vertical(indice, centro_xz, radio, y_min, y_max)`. Los límites Y absolutos del coche describen el tramo útil para el centro de la mano. Sin esta corrección, el adaptador supone un tramo vertical continuo 1,04–1,60 m sobre el piso y radio 20 mm. Verifica cada modelo antes de activar, especialmente tubos cortos y grupos de tres. Añade extremos reales de horizontales y anillas y cajas de asiento desde la geometría de cada flota. Varias plazas del AS-02 quedan lejos de los postes. No se generan apoyos imaginarios. No hace falta editar los clips ni `passenger_poses.gd`.
 
 ## Reproducir
 
@@ -64,8 +64,23 @@ godot --headless --path godot --script test_grip.gd -- "$npc"
 godot --headless --path godot --script test_contact.gd -- "$npc"
 godot --headless --fixed-fps 60 --path godot --script test_runtime.gd -- "$npc"
 godot --headless --path godot --script benchmark.gd -- "$npc"
+godot --headless --path godot --script test_sweep.gd -- "$npc"
+# Repite la exportación y el agregado de clips para el segundo LOD
+godot --headless --path godot --script test_transfer.gd -- "$npc" "$PWD/salida-clips/Tomas-14000-npc.glb"
 ```
 
 Se probaron Inés (162 cm) y Tomás (187 cm), 8k y 14k, clips reposo, esperar y celular completos a 60 Hz. El test de contacto muestrea la distancia firmada de los vértices de piel deformados a un cilindro ideal durante 72 cuadros a 24 Hz, en la posición relativa de una plaza del NS-74. No mide triángulos contra el coche completo. El benchmark excluye animación base, importación, dibujo y preparación de obstáculos.
 
-El ensayo visual cargó el GLB de cabeza NS-74 en un proyecto aislado, piso 1,05 m, plaza (0, 1,05, −3,14), rumbo 0 y poste (0,28, −3,52). Las cámaras del salón y cabina y la iluminación se colocaron para la prueba. La aceleración fue simulada. Sigue pendiente validar el juego completo, sus pausas por distancia, accesorios y geometría de cada tren. La IK limita alcance y flexión por geometría y orienta el codo hacia fuera. La apertura de los dedos está calibrada para tubos de 40 mm de diámetro. Las cápsulas y cajas son aproximaciones y no garantizan ausencia de cruces durante todas las transiciones.
+### Barrido y cambio de LOD
+
+`test_sweep.gd` proyecta los triángulos de la mano sobre XZ a 120 Hz. Para cada triángulo, calcula la envolvente convexa de los seis vértices de dos muestras consecutivas y su distancia al eje menos el radio. Este límite conservador incluye los puntos intermedios si los vértices se desplazan linealmente. Puede indicar un posible cruce que no ocurre. No cubre arcos arbitrarios entre muestras. Las regiones se clasifican por el hueso de mayor peso de cada vértice y la mayoría dentro de cada cara. Se informa la menor separación en milímetros por región durante el agarre. La palma corresponde a la región del hueso hand, incluido el dorso. El ensayo controla ambas manos con cilindros de 34 y 38 mm. Requiere los clips de SMS2.
+
+`test_transfer.gd` pone dos pasajeros en un mismo espacio. Comprueba las reservas durante el cambio de LOD, el brazo del celular y el reservado para una bolsa, la liberación anticipada y la mezcla hacia caminar o sentarse. Son clips reproducidos en el lugar. La posición del asiento, los pasos y el desplazamiento de cadera los resuelve el juego.
+
+### Ensayo local del NS-74
+
+Se cargó el GLB de cabeza en un proyecto aislado con cuatro pasajeros simultáneos. Dos usaron plazas revisadas del salón y dos posiciones experimentales junto a los accesos. Las cámaras y la iluminación son de prueba. Se simularon +1,4 y −1,6 m/s² y un cambio de 8k a 14k a los 1,25 s. Las cajas del celular y las bolsas representan volumen ocupado. No se reprodujo el comportamiento de los accesorios del juego.
+
+Se midieron los postes en la malla cromada, con secciones de 12 y 14 lados y diámetros de 34 y 38 mm. Se ajustaron los centros locales a la sección real. El análisis externo de las cuatro manos usó los polígonos de cada poste y el mismo principio de barrido que la prueba sintética. No detectó cruces durante 360 muestras por viajero, con cada LOD analizado por separado. En una pose estable de cada LOD las distancias por región fueron de 0,62 a 5,05 mm. El ajuste es aproximado y no certifica contacto simultáneo de todos los dedos. Se comprobaron los triángulos de los cuerpos frente a las superficies naranjas de los asientos en cada muestra y las manos de apoyo frente al volumen principal de los accesorios. El barrido continuo solo se aplicó a mano y poste, sin interpolar entre topologías distintas.
+
+Queda pendiente probar dentro del juego el recorrido de abordaje y descenso, el asiento ajustado, los accesorios definitivos, las pausas por distancia y la geometría de cada flota. Los límites geométricos de hombro, muñeca y codo y las cápsulas de ocupación no sustituyen una prueba con todas las prendas, proporciones y obstáculos.

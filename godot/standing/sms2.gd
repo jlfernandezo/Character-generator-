@@ -37,3 +37,19 @@ func sync(grip: Grip, p: Dictionary, slot: Dictionary, accel_local: Vector3,
 	else:
 		space.bodies.erase(id)
 	grip.standing = aboard and space.can_stand(id, feet, 1.78, floor_y)
+
+
+## Optional one-time refinement of rounded layout coordinates using measured
+## rail centre lines in the same frame. Do this before attaching passengers.
+func refine_vertical(index: int, center: Vector2, radius: float, low: float, high: float) -> bool:
+	if index < 0 or index >= space.rails.size() or not space.claims.is_empty():
+		return false
+	var rail := space.rails[index]
+	if low >= high or radius <= 0 or radius > 0.045 or not center.is_finite():
+		return false
+	if not is_finite(low) or not is_finite(high) or not is_finite(radius):
+		return false
+	rail.a = Vector3(center.x, low, center.y)
+	rail.b = Vector3(center.x, high, center.y)
+	rail.radius = radius
+	return true

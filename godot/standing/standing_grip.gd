@@ -2,6 +2,11 @@ extends SkeletonModifier3D
 ## Add as last modifier under a MakeHuman game-engine Skeleton3D.
 const Space = preload("support_space.gd")
 const SIDES := ["l", "r"]
+# Calibrated MCP, PIP and DIP angles, in degrees for MakeHuman rest axes.
+const CURL := {
+	"index": [33, 38, 51], "middle": [20, 80, 29], "ring": [26, 59, 31],
+	"pinky": [40, 38, 48], "thumb": [72, 32, 30]
+}
 const FREE := 0
 const LEFT := 1
 const RIGHT := 2
@@ -145,6 +150,10 @@ func _find(sk: Skeleton3D) -> void:
 				var solution := _solve(sk, side, g)
 				if solution.is_empty():
 					continue
+				# A straighter wrist leaves room for sway during braking.
+				score += 0.32 * (1.0 - solution.alignment)
+				if score >= cost:
+					continue
 				g.solution = solution
 				best = g
 				cost = score
@@ -163,7 +172,7 @@ func _solve(sk: Skeleton3D, side: int, g: Dictionary) -> Dictionary:
 	var knuckle := sk.get_bone_rest(arm[3]).origin
 	var radius: float = space.rails[g.index].radius / (_local.basis * basis.x).length()
 	# Calibrated against skinned vertices from both 8k and 14k exports.
-	var offset := Vector3(sign_x * (radius + 0.35 * knuckle.y), 0.90 * knuckle.y, knuckle.z)
+	var offset := Vector3(sign_x * (radius + 0.321 * knuckle.y), 0.855 * knuckle.y, knuckle.z)
 	var w: Vector3 = _inverse * g.point - basis * offset
 	var d := w.distance_to(s)
 	if d > (a + b) * 0.988 or d < maxf(absf(a - b), (a + b) * 0.34):
@@ -190,33 +199,75 @@ func _solve(sk: Skeleton3D, side: int, g: Dictionary) -> Dictionary:
 		var prop := _local * sk.get_bone_global_pose(_arms[1-side][2]).origin
 		if Space.overlaps(elbow, g.point, prop, prop + Vector3.UP * 0.12, 0.16):
 			return {}
-	return {"elbow": e, "wrist": w, "basis": basis, "offset": offset}
+	return {"elbow": e, "wrist": w, "basis": basis, "offset": offset,
+		"alignment": basis.y.dot((w-e).normalized())}
 
 
 func _pose(sk: Skeleton3D, side: int, g: Dictionary) -> void:
 	var arm: PackedInt32Array = _arms[side]
 	var weight := smoothstep(0, 1, g.phase)
 	var solution: Dictionary = g.solution
-	for j in 3:
+	# Interpolate the wrist in space first. Blending bone rotations alone can
+	# swing the fingertips through a pole even when both endpoints are clear.
+	var shoulder := sk.get_bone_global_pose(arm[0]).origin
+	var elbow := sk.get_bone_global_pose(arm[1]).origin
+	var hand := sk.get_bone_global_pose(arm[2])
+	var outward: Vector3 = solution.basis.x * (1 if side == 0 else -1)
+	var wrist := hand.origin.lerp(solution.wrist, smoothstep(0, 0.64, g.phase))
+	wrist += outward * 0.12 * smoothstep(0, 0.45, g.phase) * (1 - smoothstep(0.58, 1, g.phase))
+	var axis := (wrist - shoulder).normalized()
+	var a := shoulder.distance_to(elbow)
+	var b := elbow.distance_to(hand.origin)
+	var d := clampf(wrist.distance_to(shoulder), absf(a-b)+0.0001, a+b)
+	wrist = shoulder + axis * d
+	var along := (a*a + d*d - b*b) / (2*d)
+	var pole := (elbow.lerp(solution.elbow, weight) - shoulder).slide(axis).normalized()
+	var bend := shoulder + axis * along + pole * sqrt(maxf(0, a*a - along*along))
+	for j in 2:
 		var current := sk.get_bone_global_pose(arm[j])
-		var goal: Basis = solution.basis
-		if j < 2:
-			var child := sk.get_bone_global_pose(arm[j+1]).origin
-			var target: Vector3 = solution.elbow if j == 0 else solution.wrist
-			# Approach from the back of the hand, close only near the rail.
-			if j == 1:
-				var outward: Vector3 = solution.basis.x * (1 if side == 0 else -1)
-				target += outward * 0.11 * (1 - smoothstep(0.54, 1.0, g.phase))
-			var swing := Quaternion((child - current.origin).normalized(), (target - current.origin).normalized())
-			goal = Basis(swing) * current.basis
-		current.basis = current.basis.orthonormalized().slerp(goal.orthonormalized(), weight)
+		var child := sk.get_bone_global_pose(arm[j+1]).origin
+		var target := bend if j == 0 else wrist
+		var swing := Quaternion((child - current.origin).normalized(), (target - current.origin).normalized())
+		current.basis = Basis(swing) * current.basis
 		sk.set_bone_global_pose(arm[j], current)
+	hand.origin = sk.get_bone_global_pose(arm[2]).origin
+	hand.basis = hand.basis.orthonormalized().slerp(solution.basis, smoothstep(0, 0.60, g.phase))
+	sk.set_bone_global_pose(arm[2], hand)
 	for digit in ["index", "middle", "ring", "pinky", "thumb"]:
-		var angles := [60, 54, 30] if digit == "thumb" else [33, 36, 51]
+		var angles: Array = CURL[digit]
+		var close := smoothstep(0.55, 0.90, g.phase) if digit == "thumb" else smoothstep(0.72, 1, g.phase)
 		for j in 3:
 			var bone := sk.find_bone("%s_0%d_%s" % [digit, j+1, SIDES[side]])
 			if bone >= 0:
 				var rest := sk.get_bone_rest(bone).basis.get_rotation_quaternion()
 				var curl := Quaternion(Vector3.LEFT, deg_to_rad(angles[j]))
 				sk.set_bone_pose_rotation(bone, sk.get_bone_pose_rotation(bone).slerp(
-					rest * curl, smoothstep(0.48, 1, g.phase)))
+					rest * curl, close))
+
+
+## Call on a newly bound modifier before removing the old LOD.
+## Both skeletons must represent the same passenger in the same frame and clip.
+func inherit_grips(previous: SkeletonModifier3D) -> bool:
+	if not is_instance_valid(previous) or previous == self or not space or not grips.is_empty():
+		return false
+	if previous.get_script() != get_script() or previous.space != space or previous.frame != frame:
+		return false
+	standing = previous.standing
+	occupied = previous.occupied
+	acceleration = previous.acceleration
+	lean = previous.lean
+	_brace = previous._brace
+	_retry = previous._retry
+	var old_id := previous.get_instance_id()
+	var id := get_instance_id()
+	if space.bodies.has(old_id):
+		space.bodies[id] = space.bodies[old_id]
+	for side in previous.grips:
+		var g: Dictionary = previous.grips[side]
+		space.claims.erase(g.key)
+		g.key = id * 2 + side
+		space.claims[g.key] = g
+		grips[side] = g
+	previous.grips.clear()
+	previous.detach()
+	return true
