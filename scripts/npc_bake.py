@@ -662,12 +662,15 @@ def around_eyes(ob):
 
 
 lids = mask(around_eyes)
+contact = lids
 if eye_panel is not None:
     # Retain some relief without projecting the high LOD's separate lips and lid rims.
     face_weight = mask(lambda ob: .22 if key(ob) == ('01 Rostro', 'Piel') else
                        0 if key(ob)[1] in ('Labio','Bermellón','Comisuras') else 1)
+    contact = np.minimum(lids, face_weight)
     if os.path.exists('portrait.npz'):
-        # The compact pinna and neck have no matching dense ear tubes.
+        # Keep the collar and hair's own AO even where the dense source
+        # would project irregular ear tubes and seams onto the neck.
         face_weight = np.minimum(face_weight, mask(lambda ob: .12 if key(ob) in
             (('01 Rostro','Pómulo'), ('04 Cuello','Piel')) else 1))
     lids = np.minimum(lids, face_weight)
@@ -675,7 +678,7 @@ blend = pixels(colour)
 blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])
 colour.pixels.foreach_set(blend.ravel())
 # The lid ring tucks under the face skin: that seam is not a crease to darken.
-weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), lids)
+weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), contact)
 # Hair locks are thin two-sided strips: the projection can land on their back face and
 # invert the normal. Their shading comes from the hair cards, not from a normal map.
 relief = np.minimum(np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids), mask(seam_faces))
