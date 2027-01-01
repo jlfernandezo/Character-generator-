@@ -136,9 +136,9 @@ def facial_surface(x, h, original):
     # coordinate frame as the nostrils. Never displace the scalp or ears.
     def patch(cx, cz, sx, sz):
         return np.exp(-((u-cx)/sx)**2 - ((h-cz)/sz)**2)
-    planes = (.21*patch(4.6,-2.16,1.68,1.40) - .14*patch(5.1,-5.5,1.4,1.8)
+    planes = (.078*patch(4.6,-2.16,2.25,2.15) + .055*patch(5.1,-5.5,1.9,2.3)
               - .12*patch(1.83-.21*(h+4),-4.06,.25,.61)
-              - .09*patch(2.33,-4.95,.58,1.04))
+              - .045*patch(2.33,-4.95,.78,1.14))
     return original + weight * (surface - original) + philtrum + planes
 
 
@@ -219,37 +219,23 @@ def fibers(recipe, tiles, path):
             value = .78+.51*grain+.31*tuft+.16*noise
             rgb = base*1.27+5
         else:
-            u = x + 0.022 * np.sin(7 * y + x * 3)
-            stripe = (
-                0.63
-                + 0.35 * np.sin(u * 350)
-                + 0.2 * np.cos(u * 1144 + y * 6)
-                + 0.26 * np.sin(u * 153)
-                + 0.19 * np.cos(u * 24 + y * 8)
-            )
-            a = (
-                smooth(np.minimum(x, 1 - x) * 7)
-                * smooth(
-                    (
-                        y
-                        + 0.035 * np.sin(x * 163)
-                        + 0.022 * np.sin(x * 374)
-                        + 0.027 * noise
-                    )
-                    * 10
-                )
-                * smooth((1 - y) * 8)
-            )
-            a = np.clip(a * (1.2 + stripe * 0.49), 0, 1)
+            # Seeded bundles of different widths replace periodic stripes
+            # that beat against the card grid at game distance.
+            strand_rng = np.random.default_rng(recipe["seed"] + w + round(x0*side))
+            u = x + .025*np.sin(5*y + 4*x) + .004*np.sin(15*y + 23*x)
+            def bundle(rows, count):
+                return map_coordinates(strand_rng.normal(size=(rows,count)),
+                                       [y*rows, u*count], order=1, mode="reflect")
+            lock = bundle(4, 26)
+            fiber = bundle(7, 170)
+            edge = smooth((np.minimum(x, 1-x)+.018*lock)*8)
+            tips = smooth((y+.045*lock+.043*fiber-.012)*7)
+            a = edge*tips*smooth((1-y+.02*fiber)*7)
             if key == "wisp":
-                a *= smooth((stripe - 0.42) / 0.32)
-            value = (
-                read("strands", u, y)
-                * 1.36
-                * (0.56 + 0.66 * stripe)
-                * (1 - 0.55 * y**1.7)
-            )
-            rgb = base * 1.12 + 5
+                a *= smooth((fiber+.44*lock+.64)*1.4)
+            value = (.88+.13*lock+.13*fiber+.035*noise+.20*read("strands", u, y))
+            value *= (.97-.16*y)
+            rgb = base * 1.06 + 4
         color = rgb * value[:, :, None]
         gray = recipe.get("hair_gray", 0)
         if gray and key != "lash":
@@ -265,7 +251,8 @@ def fibers(recipe, tiles, path):
             if key.startswith("brow"):
                 mix *= .59
             if key in ("beard", "moustache"):
-                mix *= .62 + .29*smooth((1-y)*3)
+                patch = map_coordinates(field.normal(size=(5, 26)), [5*y, 26*x], order=1, mode="reflect")
+                mix *= np.clip(.54 + .30*smooth((1-y)*3) + .25*patch, .2, 1.)
             silver = np.clip(89 + 55*value + 25*jitter, 65, 210)
             color += (silver[:,:,None] - color) * mix[:,:,None]
         rgba = np.dstack((color, 255 * a))

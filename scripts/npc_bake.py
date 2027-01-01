@@ -323,10 +323,37 @@ def mark_seam(objs):
 
 
 for ob, (w, normals) in mark_seam(pieces).items():
+    if os.path.exists('portrait.npz') and key(ob)[0] in ('01 Rostro', '04 Cuello'):
+        # Average across geometric neighbours before UV splitting. Limit
+        # diffusion to the jaw/neck and avoid crossing folded surfaces.
+        rings = [[] for _ in normals]
+        for edge in ob.data.edges:
+            a, b = edge.vertices
+            if normals[a].dot(normals[b]) > .53:
+                rings[a].append(normals[b])
+                rings[b].append(normals[a])
+        for i, ring in enumerate(rings):
+            if ring and (key(ob)[0]=='04 Cuello' or ob.data.vertices[i].co.z < .89*height):
+                normals[i] = normals[i].lerp(sum(ring, Vector())/len(ring), .46).normalized()
     inv = ob.matrix_world.to_3x3().transposed()
     ob.data.normals_split_custom_set_from_vertices([(inv @ n).normalized() for n in normals])
     seam[ob.name] = w
 mark_seam(high)
+
+if os.path.exists('portrait.npz') and eye_panel is not None:
+    # Preserve separate UVs and the closing edge. Roll outer normals
+    # into the underlying cheek instead of lighting two isolated strips.
+    import mh_mouth
+    t, f = mh_mouth.parameters()
+    fade = np.maximum(f**2, np.abs(t)**4).ravel()
+    for lip in pieces:
+        if key(lip)[1] not in ('Labio', 'Bermellón'):
+            continue
+        ns = []
+        for i, v in enumerate(lip.data.vertices):
+            ok, _, n, _ = face.closest_point_on_mesh(v.co)
+            ns.append(v.normal.lerp(n, .92*fade[i]).normalized() if ok else v.normal)
+        lip.data.normals_split_custom_set_from_vertices(ns)
 
 
 def seam_faces(ob):
@@ -639,6 +666,10 @@ if eye_panel is not None:
     # Retain some relief without projecting the high LOD's separate lips and lid rims.
     face_weight = mask(lambda ob: .22 if key(ob) == ('01 Rostro', 'Piel') else
                        0 if key(ob)[1] in ('Labio','Bermellón','Comisuras') else 1)
+    if os.path.exists('portrait.npz'):
+        # The compact pinna and neck have no matching dense ear tubes.
+        face_weight = np.minimum(face_weight, mask(lambda ob: .12 if key(ob) in
+            (('01 Rostro','Pómulo'), ('04 Cuello','Piel')) else 1))
     lids = np.minimum(lids, face_weight)
 blend = pixels(colour)
 blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])

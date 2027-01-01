@@ -72,6 +72,22 @@ class Portrait(unittest.TestCase):
             np.testing.assert_allclose(b[1:], old[1:])
             self.assertTrue(np.isfinite(b).all())
 
+    def test_low_pinna_closed_and_wound(self):
+        for level, cost in ((8000, 192), (14000, 272)):
+            with patch.dict(os.environ, SMS2_CLOSE_PREVIEW="1"):
+                v, faces = next((v, f) for s, k, v, f in geometry.surfaces(self.r, level)
+                                if s == "01 Rostro" and k == "Pómulo")
+            edges = Counter()
+            triangles = 0
+            for batch in faces:
+                for face in batch:
+                    edges.update(zip(face, np.roll(face, 1)))
+                    triangles += len(face)-2
+            self.assertEqual(triangles, cost)
+            self.assertTrue(all(n == 1 and edges[b,a] == 1 for (a,b), n in edges.items()))
+            for ear in np.split(v, 2):
+                self.assertGreater(np.ptp(ear[:, 2]), 4.)
+
     def test_fibers_and_body_share_budget(self):
         with patch.dict(os.environ, SMS2_CLOSE_PREVIEW="1"):
             data = list(geometry.surfaces(self.r, 14000))

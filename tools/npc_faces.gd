@@ -15,12 +15,22 @@ func review():
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color("e6eef8")
     env.ambient_light_energy = 0.46
-    for spec in [[-32, -145, 1.05], [-20, 35, 0.58]]:
+    var files = OS.get_cmdline_user_args()
+    var cabin = files.has("--cabin")
+    var lights = [[-32, -145, 1.05], [-20, 35, 0.58]]
+    if cabin:
+        files.erase("--cabin")
+        # Test a warm overhead fixture and diffuse daylight from one side.
+        env.ambient_light_color = Color("eee6da")
+        env.ambient_light_energy = 0.39
+        lights = [[-71, -164, 0.96], [-13, 102, 0.68]]
+    for spec in lights:
         var lamp = DirectionalLight3D.new()
         root.add_child(lamp)
         lamp.rotation_degrees = Vector3(spec[0], spec[1], 0)
         lamp.light_energy = spec[2]
-    var files = OS.get_cmdline_user_args()
+        if cabin:
+            lamp.light_color = Color("ffe6cc") if spec[0] == -71 else Color("d2e4ff")
     var animate = files.has("--motion")
     if animate:
         files.remove_at(files.find("--motion"))
@@ -82,7 +92,7 @@ func review():
                     m.set_blend_shape_value(i, weights.get(shape, 0.))
             await process_frame
             await RenderingServer.frame_post_draw
-            if root.get_texture().get_image().save_png(file.get_basename()+"-"+label+".png") != OK:
+            if root.get_texture().get_image().save_png(file.get_basename()+("-cabin-" if cabin else "-")+label+".png") != OK:
                 quit(3)
                 return
         model.free()

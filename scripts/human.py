@@ -103,13 +103,24 @@ for s in [-1,1]:
  # contoured ears
  center=A([s*7.23,-.95,-1.0]);B=rot(-9,0,-s*61)
  def ear(a,b,c):return xyz(a*s,b,c)@B.T+center
- ball(skin,center,[1.69,.77,3.08],B,40,32)
- ball(blush,ear(.14,.62,.3),[1.18,.18,2.17],B)
- ball(crease,ear(-.12,.795,-.24),[.58,.07,.94],B)
- t=L(-1.16,3.74,55);tube(skin,ear(1.41*cos(t)+.22*sin(t),.53+.14*sin(t),2.64*sin(t)),A([.05,.24,.26,.18,.08])*(1+2.7*(recipe["helix_width"]-1)),n=12)
- for p in [[(.17,-1.86),(.34,-1.05),(.67,.3),(.31,1.17),(-.13,1.44)],[(.58,.54),(.72,1.16),(.56,1.79)],[(-.95,-.71),(-.52,-.4),(-.68,.34)]]:
-  pp=path(p,23);tube(skin,ear(pp[:,0],.82,pp[:,1]),[.045,.19,.17,.05])
+ if portrait_eye and recipe.get("makehuman"):
+  # A connected pinna replaces the stacked, collapsing tubes. From the
+  # back attachment, curl over the helix and return into the concha.
+  t=polar(10 if budget==8000 else 14)[None,:]
+  radius=A([.56,1.,.89,.61,.35])[:,None]
+  depth=A([-.59,.12,.79,.49,.67])[:,None]
+  rim=g((radius-.89)/.09)*(.5+.5*sin(t))
+  depth=depth+rim*(recipe['helix_width']-1)
+  grid(blush,ear(radius*(1.53*cos(t)+.22*sin(t)),depth,2.94*radius*sin(t)),True,True,s>0,resample=False)
+ else:
+  ball(skin,center,[1.69,.77,3.08],B,40,32)
+  ball(blush,ear(.14,.62,.3),[1.18,.18,2.17],B)
+  ball(crease,ear(-.12,.795,-.24),[.58,.07,.94],B)
+  t=L(-1.16,3.74,55);tube(skin,ear(1.41*cos(t)+.22*sin(t),.53+.14*sin(t),2.64*sin(t)),A([.05,.24,.26,.18,.08])*(1+2.7*(recipe["helix_width"]-1)),n=12)
+  for p in [[(.17,-1.86),(.34,-1.05),(.67,.3),(.31,1.17),(-.13,1.44)],[(.58,.54),(.72,1.16),(.56,1.79)],[(-.95,-.71),(-.52,-.4),(-.68,.34)]]:
+   pp=path(p,23);tube(skin,ear(pp[:,0],.82,pp[:,1]),[.045,.19,.17,.05])
  for key,first in ear_start.items():
+  if (geo.sec,key) not in meshes:continue
   chunks=meshes[(geo.sec,key)][0]
   for j in range(first,len(chunks)):
    chunks[j]=ear_points(chunks[j],recipe)

@@ -154,11 +154,17 @@ static_eyes=preview and natural and recipe.get('face_rig')=='none'
 if preview:
  for i,(ob,s,k) in enumerate(parts):
   if s=='01 Rostro' and k in ('Piel','Labio','Bermellón','Avellana'):priorities[i]*=1.32
+  if static_eyes and recipe.get('makehuman') and s=='04 Cuello' and k=='Piel':
+   priorities[i]*=2.1 if cap==8000 else 1.55
   if static_eyes and s=='01 Rostro' and k=='Piel':
    priorities[i]*=.91
    # Preserve the lid opening and nose silhouette while reducing the back of the head.
    front=[v.index for v in ob.data.vertices if v.co.y<-.050*height and .88*height<v.co.z<.95*height]
-   ob.vertex_groups.new(name='protect').add(front,.32,'REPLACE')
+   group=ob.vertex_groups.new(name='protect')
+   group.add(front,.32,'REPLACE')
+   if recipe.get('makehuman'):
+    jaw=[v.index for v in ob.data.vertices if v.co.y<-.016*height and .85*height<v.co.z<.88*height]
+    group.add(jaw,.26,'REPLACE')
   if static_eyes and k=='Avellana':
    ob['npc_eye_rgb']=color(recipe['eyes'])[:3]
    if not Path('photo.flag').exists():
@@ -180,6 +186,9 @@ for i,(ob,s,k) in enumerate(parts):
   priorities[i]*=1+4000/cap
  # The unthinned face skin must not take budget from the rest of the character.
  if face and s+'|'+k in face.get('equivalent',{}):priorities[i]*=face['equivalent'][s+'|'+k]/counts[i]
+if static_eyes and recipe.get('makehuman'):
+ for i,(_,s,k) in enumerate(parts):
+  if s=='01 Rostro' and k=='Pómulo':fixed[i]=True
 if sum(counts)>cap:
  # The two original bill panels contributed 8 triangles each to the
  # estimator. Pay for their closed edge from the 1% safety margin.

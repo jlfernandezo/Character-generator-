@@ -33,23 +33,23 @@ def surface(front, upper):
     taper = np.maximum(0.018, 1 - t * t)
     if upper:
         height = (0.575 + 0.147 * np.exp(-(((u - 0.26) / 0.16) ** 2))) * taper**0.83
-        arc = 0.198
+        arc = 0.119
     else:
         height = -0.80 * taper**1.18
-        arc = 0.229
+        arc = 0.151
     z = seam(t) + f * height
-    offset = (0.113 * (1 - f) + arc * np.sin(np.pi * f) * (1 + (0.37 if upper else -0.23)*(0.5-f))) * taper**0.75
+    offset = (0.098 * (1 - f) + arc * np.sin(np.pi * f) * (1 + (0.37 if upper else -0.23)*(0.5-f))) * taper**0.75
     y = front(x, z) + offset + 0.024 - 0.042 * f**5
     return np.stack((x, y, z), axis=-1)
 
 
 def pigment(t, f, skin, upper):
     """Tint from the recipe, with a soft edge and a narrow contact shadow."""
-    outer = np.clip((f - 0.65) / 0.35, 0, 1)
-    fade = 1 - 0.78 * outer**2 * (3 - 2 * outer)
-    tint = np.array([0.86, 0.61, 0.67] if upper else [0.94, 0.68, 0.73])
+    outer = np.clip((f - 0.32) / 0.68, 0, 1)
+    fade = 1 - 0.98 * outer**2 * (3 - 2 * outer)
+    tint = np.array([0.89, 0.70, 0.74] if upper else [0.96, 0.77, 0.79])
     color = skin * (1 + (tint - 1) * fade[:, None])
-    contact = 0.46 * np.exp(-((f / 0.105) ** 2))
+    contact = 0.38 * np.exp(-((f / 0.135) ** 2))
     corners = 0.12 * abs(t) ** 4 * (1 - f)
     grain = (
         0.014 * np.sin(129 * t + 1.8 * f) * np.sin(57 * t - 2 * f) * np.sin(np.pi * f)
