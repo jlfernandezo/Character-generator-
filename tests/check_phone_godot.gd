@@ -46,8 +46,8 @@ func run():
 			clips += 1
 			player.play(name)
 			var start := Vector3.ZERO
-			for i in range(roundi(player.get_animation(name).length * 24) + 1):
-				player.seek(i / 24.0, true)
+			for i in range(roundi(player.get_animation(name).length * 48) + 1):
+				player.seek(i / 48.0, true)
 				rig.force_update_all_bone_transforms()
 				var p := rig.get_bone_global_pose(hand).affine_inverse() * rig.get_bone_global_pose(thumb).origin
 				if i == 0:
@@ -56,6 +56,7 @@ func run():
 				if not check_frame(data,rig,rig.get_bone_global_pose(hand)*phone.transform,Attachment.vector(profile.half)):
 					hits += 1
 				frames += 1
+		hits += transitions(player,data,rig,hand,phone,profile,path)
 		print(path, " bones ", rig.get_bone_count(), " triangles ", triangles, " surfaces ", surfaces, " clips ", clips, " frames ", frames, " thumb mm ", travel*1000," hits ",hits)
 		if clips != 3 or rig.get_bone_count() != 53 or hits > 0 or (profile.action == "browse" and travel < .003) or triangles > 14000:
 			quit(1)
@@ -136,8 +137,61 @@ func check_frame(data: Dictionary, rig: Skeleton3D, device: Transform3D, half: V
 			if data.weights[i] > 0:
 				p += (transforms[data.bones[i]] * data.vertices[index]) * data.weights[i]
 		points[index] = p
+	data.points = points
 	var f: PackedInt32Array = data.faces
 	for i in range(0,f.size(),3):
 		if intersects(points[f[i]], points[f[i+1]], points[f[i+2]], half):
 			return false
 	return true
+
+# Save actual post-blend skin samples for Blender's nonincident triangle test.
+func transitions(player: AnimationPlayer, data: Dictionary, rig: Skeleton3D,
+		hand: int, phone: Node3D, profile: Dictionary, path: String) -> int:
+	var dump := FileAccess.open(path.get_basename()+".hands", FileAccess.WRITE)
+	var lookup := {}
+	var rest := PackedVector3Array()
+	var faces := PackedInt32Array()
+	for i in data.used:
+		lookup[i] = rest.size()
+		rest.append(data.vertices[i])
+	for i in data.faces:
+		faces.append(lookup[i])
+	dump.store_32(rest.size())
+	dump.store_32(faces.size())
+	dump.store_buffer(rest.to_byte_array())
+	dump.store_buffer(faces.to_byte_array())
+	var hits := 0
+	var shown := 0
+	player.stop()
+	for clip in ["celular","sentado-celular","telefono","reposo"]:
+		if not player.has_animation(clip):
+			return 1
+	for mid_swipe in [false, true]:
+		player.play("reposo")
+		player.advance(0)
+		var gripping: bool = profile.embedded
+		for clip in ["celular","sentado-celular","telefono","reposo"]:
+			var next: bool = profile.embedded or clip != "reposo"
+			if not profile.embedded:
+				Attachment.update_visibility(phone, float(gripping and next))
+			player.play(clip, .25)
+			for i in range(1, 17):
+				player.advance(1.0/48)
+				rig.force_update_all_bone_transforms()
+				if not profile.embedded:
+					Attachment.update_visibility(phone, 1.0 if gripping and next else (minf(i/12.0,1) if next else 0.0))
+				var clear := check_frame(data,rig,rig.get_bone_global_pose(hand)*phone.transform,Attachment.vector(profile.half))
+				if phone.visible:
+					shown += 1
+					if not clear:
+						hits += 1
+				var pose := PackedVector3Array()
+				for index in data.used:
+					pose.append(data.points[index])
+				dump.store_buffer(pose.to_byte_array())
+			gripping = next
+			if mid_swipe and "celular" in clip:
+				player.seek(player.current_animation_length * .48, true)
+	dump.close()
+	print("blend samples 128, visible ",shown,", hits ",hits)
+	return hits if shown == (128 if profile.embedded else 74) else 1

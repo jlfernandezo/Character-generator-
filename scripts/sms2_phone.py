@@ -58,6 +58,7 @@ class Contact:
         mask = (np.isin(bones, [self.hand] + self.indices) & (weights > 0)).any(axis=1)
         faces = faces[mask[faces].any(axis=1)]
         used, remap = np.unique(faces, return_inverse=True)
+        self.used = used
         self.faces = remap.reshape(-1, 3)
         self.xyz = np.column_stack((xyz[used], np.ones(len(used))))
         self.bones, self.weights = bones[used], weights[used]
@@ -86,6 +87,53 @@ class Contact:
             k = self.rest[self.indices[3], :3, 3]
             self.center, self.frame = capture_frame(k)
             self.half = np.array([0.036, 0.0048, 0.075])
+
+    def blend_joints(self, finish):
+        """Diffuse sharp weight steps across one ring of the reduced hand."""
+        mesh = self.doc['meshes'][self.nodes[self.names.index('piel')]['mesh']]
+        a = mesh['primitives'][0]['attributes']
+        ids = np.array(self.doc['skins'][0]['joints'])
+        # UV and normal splits need exactly the same corrections on each copy.
+        _, first, weld = np.unique(self.xyz, axis=0, return_index=True, return_inverse=True)
+        weld = weld.ravel()
+        src = np.zeros((len(first), len(self.nodes)))
+        np.add.at(src, (np.arange(len(first))[:, None], self.bones[first]), self.weights[first])
+        f = weld[self.faces]
+        u, v = np.unique(np.c_[f.ravel(), np.roll(f, 1, axis=1).ravel()], axis=0).T
+        avg = np.zeros_like(src)
+        np.add.at(avg, u, src[v])
+        avg /= np.maximum(avg.sum(1, keepdims=True), 1.0e-8)
+        lower = self.names.index('lowerarm_' + self.side)
+        wrist = (src[:, lower] > 0) & (src[:, self.hand] > 0)
+        if finish:
+            # Thin decimation slivers fold inside the compressed side of
+            # the wrist during calls. Regularise the bind ring once before
+            # playback, without changing the palm or fingertip positions.
+            xyz = self.xyz[first, :3]
+            center = np.zeros_like(xyz)
+            np.add.at(center, u, xyz[v])
+            center /= np.maximum(np.bincount(u, minlength=len(first))[:, None], 1)
+            web = (src[:, self.indices[:12:3]] > 0.15).sum(axis=1) > 1
+            use = np.where((wrist | (web & (not self.recipe)))[weld])[0]
+            # Use a larger fraction of the local edge length on small hands.
+            palm = np.linalg.norm(self.rest[self.indices[3], :3, 3])
+            amount = np.clip(0.026 / palm, 0.27, 0.38)
+            shift = (np.where(wrist, amount, 0.38)[:, None] * (center - xyz))[weld[use]]
+            shift /= np.maximum(1, np.linalg.norm(shift, axis=1, keepdims=True) / 0.002)
+            self.xyz[use, :3] += shift
+            self.acc(a['POSITION'])[self.used[use]] = self.xyz[use, :3]
+        if self.recipe:
+            return
+        take = np.isin(self.owner[first], self.indices)
+        result = (0.2 * src + 0.8 * avg)[weld]
+        use = np.where(take[weld])[0]
+        jj = np.argsort(-result[use][:, ids], axis=1)[:, :4]
+        ww = np.take_along_axis(result[use][:, ids], jj, axis=1)
+        ww /= ww.sum(axis=1, keepdims=True)
+        self.acc(a['JOINTS_0'])[self.used[use]] = jj
+        self.acc(a['WEIGHTS_0'])[self.used[use]] = ww
+        self.bones[use], self.weights[use] = ids[jj], ww
+        self.owner[use] = ids[jj[:, 0]]
 
     def acc(self, i):
         return _accessor(self.doc, self.data, 0, i)
@@ -285,6 +333,9 @@ def solve(contact):
     clips = contact.doc.get('animations', [])
     if not any('celular' in c['name'] for c in clips):
         raise ValueError('Aplicar después del retarget de SMS2')
+    if not contact.recipe:
+        contact.blend_joints(finish=False)
+    contact.blend_joints(finish=True)
     if contact.recipe:
         mode = contact.recipe.get('phone_action', 'hold')
         hold = fitted(contact, 'hold')
@@ -299,6 +350,16 @@ def solve(contact):
             return gesture(0.0)
 
     for clip in clips:
+        if not contact.recipe and clip['name'] == 'reposo-loop':
+            # SMS2 squeezes the open digits together in idle. Retain the
+            # capture's relaxation rhythm but limit lateral convergence
+            # during the approach to, and release of, the detachable prop.
+            times, r = contact.tracks(clip)
+            bind = contact.rest[contact.indices, :3, :3]
+            delta = Rotation.from_matrix((bind.transpose(0, 2, 1) @ r).reshape(-1, 3, 3))
+            reduced = Rotation.from_rotvec(delta.as_rotvec() * [0.7, 0.25, 0.15])
+            contact.replace(clip, times, bind @ reduced.as_matrix().reshape(r.shape))
+            continue
         if not contact.recipe and not any(s in clip['name'] for s in ('celular', 'telefono')):
             continue
         times, _ = contact.tracks(clip)
@@ -328,6 +389,9 @@ def main():
     start = time.process_time()
     contact = Contact(args.source, json.loads(args.recipe.read_text()) if args.recipe else None)
     solve(contact)
+    import hand_atlas
+
+    hand_atlas.finish(contact)
     basis = contact.frame[:, [0, 2, 1]] * [np.sign(np.linalg.det(contact.frame)), -1, 1]
     contract = dict(
         bone=contact.names[contact.hand],

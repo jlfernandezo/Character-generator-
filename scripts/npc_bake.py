@@ -678,6 +678,25 @@ if eye_panel is not None:
     if 'npc_skin_rgb' in eye_panel:
         npc_skin.extend(SIZE, covered, albedo, flat_normal, skin_roughness)
     npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
+
+from hand_atlas import hand_texels
+
+if RIG:
+    for ob in pieces:
+        region, pigment = key(ob)
+        if not region.startswith('10 Antebrazos') or pigment != 'Piel':
+            continue
+        mesh = ob.data
+        mesh.calc_loop_triangles()
+        uv = np.array([t.uv[:] for t in mesh.uv_layers['NPC'].data])
+        area = hand_texels(SIZE, uv[[t.loops[:] for t in mesh.loop_triangles]])
+        # Keep the hand's own pigment even when a projection misses between
+        # fingers. Avoid importing opposing normals from the adjacent pad.
+        base = np.median(pixels(own)[area, :3], axis=0)
+        albedo[area, :3] = np.clip(albedo[area, :3], .68*base, 1.28*base)
+        flat_normal[area, :3] = .18*flat_normal[area, :3]+.82*np.array([.5, .5, 1])
+        ao[area] = np.maximum(.72, ao[area])
+        skin_roughness[area] = np.clip(skin_roughness[area], .5, .85)
 normal.pixels.foreach_set(flat_normal.ravel())
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)

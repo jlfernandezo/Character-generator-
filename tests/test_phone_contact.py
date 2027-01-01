@@ -27,3 +27,14 @@ class ContactTests(unittest.TestCase):
         faces = np.stack([rear, rear[:, [1, 0, 2]]])
         delta = seat(faces, np.ones(3))
         np.testing.assert_allclose(delta, [0.07, 0.07, 0], atol=1e-6)
+
+    def test_subpixel_island(self):
+        from hand_atlas import hand_texels
+
+        # Even when a sliver misses every pixel centre, bilinear sampling
+        # must see its own material on both sides of the UV boundary.
+        triangles = np.array([[[3.99, 4.01], [4.02, 4.02], [4.01, 4.04]]]) / 8
+        actual = hand_texels(8, triangles).reshape(8, 8)
+        expected = np.zeros((8, 8), bool)
+        expected[3:5, 3:5] = True
+        np.testing.assert_array_equal(actual, expected)

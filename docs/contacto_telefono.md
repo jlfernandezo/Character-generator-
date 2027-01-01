@@ -16,7 +16,12 @@ Se producen `ajustado.glb` y `ajustado.phone.json`. Conserva ambos por NPC y niv
 
 ```gdscript
 var profile = JSON.parse_string(FileAccess.get_file_as_string("res://ajustado.phone.json"))
-preload("res://phone_attachment.gd").apply(ph, profile)
+var attachment = preload("res://phone_attachment.gd")
+attachment.apply(ph, profile)
+attachment.update_visibility(ph, 0.0)
+# Al evaluar la pose usa el peso de agarre de la mezcla.
+# Para salir, pasa 0 antes de iniciar la transición a mano libre.
+attachment.update_visibility(ph, peso_de_agarre)
 ```
 
 **Teléfono integrado en el atlas**. Para un personaje que siempre lo lleva, elige `compact`, `standard` o `pro`, la mano y la acción. El perfil marca `embedded=true`. Omite la creación de la caja adicional en el juego. El ajuste mantiene el agarre en todos los clips del personaje. Reserva la derecha para la bolsa o para disparar la cámara.
@@ -29,10 +34,14 @@ python -B scripts/sms2_phone.py captura.glb ajustado.glb --recipe niveles/Ana-re
 
 El perfil describe la transformación local al hueso `bone` en metros, con `origin`, las tres columnas de la base `axes` y los semiejes de colisión `half`. Los ejes de la caja siguen ancho, alto y normal del dorso. El perfil integrado también sirve para comprobar el volumen del atlas.
 
+La caja se ve solo con el peso de agarre en 1. Al pasar entre dos clips de teléfono el peso sigue en 1. En el ejemplo de prueba la entrada dura 0,25 s. Al usar un árbol de animación hay que proporcionar el peso real de la mezcla. No ocultes la malla de accesorios de un personaje con teléfono integrado porque también puede incluir la bolsa.
+
 ## Cómo se resuelve
 
 - Durante la reducción, la piel de la mano tiene prioridad sobre detalles secundarios. El asiento de la funda del atlas usa los 13 ejes separadores de cada triángulo contra la caja. La corrección se limita a 6,5 mm y busca 0,3 mm de espacio en la escala de diseño.
 - Para la caja desmontable se resuelven juntos el asiento, la orientación y las rotaciones de las falanges sobre los pesos reales del GLB. El segundo ajuste curva los dedos sobre el borde. Un recorrido de cinco objetivos de la yema y un punto de reposo generan el deslizamiento y el toque. El ajuste se calcula fuera del juego.
+- El horneado cubre también las islas UV de menos de un texel. El color toma como referencia el pigmento de la propia piel del antebrazo y se atenúan las normales proyectadas entre dedos contiguos. Para evitar que la compresión mezcle colores vecinos, el adaptador final corrige la huella del filtro bilineal de esa mano y guarda el albedo en PNG. El archivo ocupa más espacio en disco. La resolución y el número de materiales se mantienen. En la mano del teléfono integrado se relajan los pliegues que se cruzan tras la reducción.
+- El adaptador ajusta la muñeca y, en la caja desmontable, las membranas entre los dedos de apoyo, con un desplazamiento local máximo de 2 mm en reposo. Conserva la conectividad, los UV y el recuento de triángulos. En la caja suaviza los pesos de las falanges, conserva cuatro influencias por vértice y resuelve la separación de los dedos vecinos junto con la del dispositivo. En la pista de reposo reduce el cierre lateral de esa mano.
 - El brazo conserva el objetivo de la captura y el plano de flexión del codo. En la llamada se calcula el espacio respecto de la cabeza. Para la derecha se reflejan los brazos sobre el pecho teniendo en cuenta los ejes de reposo. Las pistas ajenas se conservan.
 - En `celular-loop` y `sentado-celular-loop` el modo `browse` desliza, levanta y vuelve a tocar. En `read` y `hold` la yema queda en reposo sobre el cristal. La postura de agarre coincide en los extremos. En la ruta desmontable muestra el objeto una vez completada la transición desde una pose libre y ocúltalo antes de soltarlo.
 
@@ -47,16 +56,21 @@ blender -b --python-exit-code 1 -P tests/check_sms2_contact.py -- ajustado.glb n
 cp tests/check_phone_godot.gd examples/Smartphones/phone_attachment.gd ajustado.glb ajustado.phone.json "$PROYECTO/"
 godot --headless --path "$PROYECTO" --editor --import
 godot --headless --path "$PROYECTO" --script res://check_phone_godot.gd -- res://ajustado.glb
+# Verificar también las mallas interpoladas guardadas por Godot en ajustado.hands
+blender -b --python-exit-code 1 -P tests/check_sms2_contact.py -- "$PROYECTO/ajustado.glb" ajustado.phone.json --blends
 ```
 
-Blender evalúa la malla de piel en cada cuadro. Informa el menor margen de separación de los triángulos de piel, el de los dedos de apoyo, la distancia de la yema al vidrio y la coordenada longitudinal, en mm. Un margen negativo indica solapamiento por ejes separadores, una medida distinta de la profundidad de un vértice. El test requiere apoyo a menos de 1,5 mm y más de 15 mm de recorrido en contacto para navegar. Godot carga la escena importada, aplica el skinning de los triángulos de la mano y recorta cada candidato con las seis caras del equipo a 24 Hz.
+Blender evalúa la malla de piel en cada cuadro. Informa el menor margen de separación de los triángulos de piel, el de los dedos de apoyo, la distancia de la yema al vidrio y la coordenada longitudinal, en mm. Un margen negativo indica solapamiento por ejes separadores, una medida distinta de la profundidad de un vértice. El test requiere apoyo a menos de 1,5 mm y más de 15 mm de recorrido en contacto para navegar. Godot carga la escena importada, aplica el skinning de los triángulos de la mano y recorta cada candidato con las seis caras del equipo a 48 Hz. En la ruta integrada, usa la receta en lugar del perfil también al ejecutar Blender con `--blends`.
 
-El adaptador espera el rig SMS2 del generador y los nombres de clips del simulador. Usa el atlas de detalle bajo o medio. Solo se comprueba piel contra equipo. La ropa, el pelo, el contacto entre dedos, las mezclas arbitrarias de clips y los cambios de proporciones posteriores al ajuste requieren revisión aparte. Un fallo de ajuste exige revisar la receta y la captura.
+La prueba de Blender une los vértices coincidentes de las costuras para contar los triángulos incidentes por arista. Comprueba el color y la normal del atlas en los vértices, puntos medios y centro UV de cada triángulo de la mano mediante muestreo bilineal. El detector de cruces compara triángulos sin vértices compartidos mediante BVH en los cuadros y medios cuadros de cada clip. La comprobación de mezclas usa las posiciones deformadas que registra Godot a 48 Hz en la secuencia reposo, lectura de pie, lectura sentada, llamada y reposo. Repite la secuencia interrumpiendo el deslizamiento a mitad del gesto. Incluye los intervalos en los que la caja está oculta para comprobar la piel contra sí misma.
+
+El adaptador espera el rig SMS2 del generador y los nombres de clips del simulador. Usa el atlas de detalle bajo o medio. La ropa, el pelo, las mezclas arbitrarias de clips y los cambios de proporciones posteriores al ajuste requieren revisión aparte. Un fallo de ajuste exige revisar la receta y la captura.
 
 ## Reproducción con Tomás
 
 En Blender 4.3.2, el fotograma 96 de `celular-loop` se renderizó con tres cámaras ortográficas fijas en ambos niveles. Se usaron capturas de SMS2 aplicadas a copias locales. Para la caja se reprodujo la geometría de cuerpo y pantalla del juego. Para el atlas se usó `--smartphone pro --phone-action browse`.
 
+- [Piel, con textura, sin textura y corregida](../examples/Smartphones/sms2-piel.jpg)
 - [Caja desmontable, antes y después](../examples/Smartphones/sms2-caja.jpg)
 - [Atlas, antes y después](../examples/Smartphones/sms2-atlas.jpg)
 - [Deslizamiento y toque en el atlas de 8k, vídeo de 3,3 s](../examples/Smartphones/contacto.mp4)

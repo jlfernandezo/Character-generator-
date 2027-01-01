@@ -9,6 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hand_surface import HandSurface, atlas, transitions
 from asset_fit import coords
 from grip import device_frame
 from phone_contact import planes
@@ -63,6 +65,20 @@ for d in ('index', 'middle', 'ring', 'pinky'):
         assert mask.any(), (d, i)
         support |= mask
 grip = support[faces].any(axis=1)
+active = {
+    g.index
+    for g in skin.vertex_groups
+    if g.name.endswith('_' + side)
+    and g.name.split('_')[0] in ('hand', 'thumb', 'index', 'middle', 'ring', 'pinky')
+}
+mask = np.array([any(g.group in active and g.weight > 0 for g in v.groups) for v in skin.data.vertices])
+selected = mask[faces].any(1)
+surface = HandSurface(coords(skin.data), faces, selected)
+uv = atlas(skin, selected)
+if '--report' not in args:
+    assert len(uv) == 4 and not any(uv.values()), uv
+if '--blends' in args:
+    transitions(path.with_suffix('.hands'))
 ad = arm.animation_data
 clips = {t.name: t.strips[0].action for t in ad.nla_tracks if 'celular' in t.name or 'telefono' in t.name}
 for t in list(ad.nla_tracks):
@@ -71,8 +87,8 @@ assert len(clips) >= 3, clips
 for name, action in clips.items():
     ad.action = action
     rows = []
-    for f in range(round(action.frame_range[0]), round(action.frame_range[1]) + 1):
-        scene.frame_set(f)
+    for f in range(round(2 * action.frame_range[0]), round(2 * action.frame_range[1]) + 1):
+        scene.frame_set(f // 2, subframe=(f % 2) * 0.5)
         graph = bpy.context.evaluated_depsgraph_get()
         transform = np.array(bone.matrix @ bone.bone.matrix_local.inverted())
         vertices = coords(skin.evaluated_get(graph).data)
@@ -84,7 +100,7 @@ for name, action in clips.items():
         contact = gap[grip[nearby]].min(initial=4.0)
         tip = v[pad & (abs(v[:, 0]) < half[0] - 2) & (abs(v[:, 2]) < half[2] - 2)]
         y, z = tip[tip[:, 1].argmax(), 1:] if len(tip) else (-100.0, 0.0)
-        rows.append([gap.min(initial=4.0), contact, -half[1] - y, z])
+        rows.append([gap.min(initial=4.0), contact, -half[1] - y, z, surface.collisions(vertices)])
     a = np.array(rows)
     touch = a[:, 2] < 1.5
     sweep = np.ptp(a[touch, 3]) if touch.any() else 0.0
@@ -95,7 +111,9 @@ for name, action in clips.items():
         len(a),
         'hits',
         sum(a[:, 0] < 0),
-        'min/max grip, pad, z mm',
+        'self-hit samples',
+        sum(a[:, 4] > 0),
+        'min/max grip, pad, z mm, pairs',
         a.min(0).round(3),
         a.max(0).round(3),
         'sweep',
@@ -103,6 +121,7 @@ for name, action in clips.items():
         flush=True,
     )
     if '--report' not in args:
+        assert a[:, 4].max() == 0, name
         assert a[:, 0].min() > 0 and a[:, 1].max() < 1.5, name
         if 'celular' in name and recipe.get('phone_action') == 'browse':
             assert sweep > 15 and a[:, 2].max() > 2, name

@@ -2,6 +2,7 @@
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 from scipy.interpolate import CubicSpline
 
@@ -106,6 +107,38 @@ def fit_dynamic(c):
         a[chain] = proposal
         if collision(points(a), own).min() > -0.25:
             grip[chain] = proposal
+    # Independent curls can overlap their neighbours. Solve abduction and
+    # flexion together in the phone frame, retaining the original seat.
+    # Along the long axis, pads are ordered from index to little finger.
+
+    p = points(grip)
+    pairs = []
+    for j in (0, 3, 6):
+        left, right = [np.flatnonzero((labels >= k) & (labels < k + 3)) for k in (j, j + 3)]
+        near = cKDTree(p[left]).sparse_distance_matrix(cKDTree(p[right]), 20, output_type='coo_matrix')
+        u, v = left[near.row], right[near.col]
+        keep = (labels[u] != j) | (labels[v] != j + 3)
+        pairs.extend(zip(u[keep], v[keep]))
+    if pairs:
+        u, v = np.array(pairs).T
+        a = grip.copy()
+
+        def separate(x):
+            a[6:42] = x
+            p = points(a)
+            delta = p[v] - p[u]
+            gap = delta[:, 2] + 0.3 * np.linalg.norm(delta[:, :2], axis=1)
+            return np.r_[
+                (x - grip[6:42]) * reg[6:42],
+                collision(p, c.faces) * 10,
+                np.minimum(gap - 4.0, 0) * 2,
+                [((abs(p[labels == j]) - half).max(1).min() - 0.7) * 2 for j in (2, 5, 8, 11)],
+            ]
+
+        lower = np.tile(lo, 4)
+        upper = np.tile(hi, 4)
+        initial = np.clip(grip[6:42], lower, upper)
+        grip[6:42] = least_squares(separate, initial, bounds=(lower, upper), max_nfev=40, ftol=1e-5).x
     ref = points(grip)[tip].mean(0)
     moving = c.faces[(labels[c.faces] >= 12).any(axis=1)]
 

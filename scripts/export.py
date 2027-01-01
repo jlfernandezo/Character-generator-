@@ -210,6 +210,32 @@ if sum(counts)>cap:
   if number<=cap:break
   for (ob,s,k),keep in zip(parts,fixed):
    if not keep and tri(ob)>100 and s not in uv:reduce_mesh(ob,cap/number*.95)
+# Collapsing across a tight finger crease can leave folded, intersecting
+# triangles. Relax only vertices on nonincident intersecting faces before
+# seating the handset and computing skin weights. Connectivity stays fixed.
+def untangle_hand(mesh):
+ from mathutils.bvhtree import BVHTree
+ mesh.calc_loop_triangles()
+ faces=[t.vertices[:] for t in mesh.loop_triangles]
+ neighbours=[set() for v in mesh.vertices]
+ for a,b in (e.vertices for e in mesh.edges):
+  neighbours[a].add(b);neighbours[b].add(a)
+ xyz=np.array([v.co[:] for v in mesh.vertices])
+ for _ in range(12):
+  tree=BVHTree.FromPolygons(xyz,faces,all_triangles=True)
+  hits={k for i,j in tree.overlap(tree) if i<j and not set(faces[i]).intersection(faces[j])
+        for k in (*faces[i],*faces[j])}
+  if not hits:break
+  idx=sorted(hits)
+  xyz[idx]=.55*xyz[idx]+.45*np.array([xyz[sorted(neighbours[k])].mean(0) for k in idx])
+  for k in idx:mesh.vertices[k].co=xyz[k]
+  mesh.update()
+
+
+if npc and recipe['phone']:
+ for ob,s,k in parts:
+  if s=='10 Antebrazos '+recipe.get('phone_hand','left')[0].upper() and k=='Piel':
+   untangle_hand(ob.data)
 for ob,s,k in parts:
  if 'protect' in ob.vertex_groups:ob.vertex_groups.remove(ob.vertex_groups['protect'])
 if static_eyes:
