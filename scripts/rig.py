@@ -233,19 +233,34 @@ def movement(arm,include,phone=False):
 def seat_phone(parts, scale, recipe):
     """Bring the lower edge up to the curled fingers after mesh reduction."""
     from mathutils.bvhtree import BVHTree
-    from grip import phone_pose
+    from grip import device_frame
     phones = [o for o,s,_ in parts if s.startswith('ACC/phone/')]
     if not phones:
         return
-    skin = next(o for o,s,k in parts if s=='10 Antebrazos L' and k=='Piel')
+    skin = next(o for o,s,k in parts if s=='10 Antebrazos '+recipe.get('phone_hand','left')[0].upper() and k=='Piel')
     def surface(obj):
         mesh = obj.data
         xyz = np.empty(3*len(mesh.vertices), dtype=np.float32)
         mesh.vertices.foreach_get('co', xyz)
         return xyz.reshape(-1,3)/scale, [p.vertices[:] for p in mesh.polygons]
-    hand = BVHTree.FromPolygons(*surface(skin))
+    points,faces=surface(skin)
+    if len(phones)==1 and len(phones[0].data.vertices)==24:
+        # The atlas prop is a closed box. Include triangles with every
+        # vertex outside, and skin completely enclosed by the volume.
+        from phone_contact import seat
+        origin,axes=device_frame(recipe)
+        case=(surface(phones[0])[0]-origin)@axes
+        skin.data.calc_loop_triangles()
+        triangles=np.array([t.vertices[:] for t in skin.data.loop_triangles])
+        delta=seat(((points-origin)@axes)[triangles],np.abs(case).max(axis=0))
+        offset=Vector((axes@delta)*scale)
+        for vertex in phones[0].data.vertices:
+            vertex.co+=offset
+        phones[0].data.update()
+        return
+    hand = BVHTree.FromPolygons(points,faces)
     cases = [surface(o) for o in phones]
-    _,axes=phone_pose(recipe)
+    _,axes=device_frame(recipe)
     direction=axes[:,0]
     def touches(step):
         return any(hand.overlap(BVHTree.FromPolygons(v+step*direction,f))

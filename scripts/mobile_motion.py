@@ -1,7 +1,7 @@
 """FK animation baked from two-link arm solves in the generator's design frame."""
 import math
 import numpy as np
-from grip import phone_pose,unit
+from grip import device_frame,unit
 
 A=np.array
 I=np.eye(3)
@@ -61,15 +61,15 @@ def interaction(frame):
     return sweep,press
 
 
-def pad_angle(parts,scale,bones,origin,basis,front):
+def pad_angle(parts,scale,bones,origin,basis,front,side="Left"):
     """Solve the actual skin contact after LOD reduction. In the thumb pad
     the entire weight belongs to the two joints downstream of the knuckle.
     Sweeping around the display normal keeps this clearance unchanged.
     """
     from asset_fit import coords
-    skin=next(o for o,s,k in parts if s=='10 Antebrazos L' and k=='Piel')
+    skin=next(o for o,s,k in parts if s=='10 Antebrazos '+side[0] and k=='Piel')
     local=(coords(skin.data)/scale-origin)@basis
-    pivot=(bones['LeftThumbProximal'][0]-origin)@basis
+    pivot=(bones[side+'ThumbProximal'][0]-origin)@basis
     pad=local[(local[:,1]<0)&(local[:,0]>-3.4)&(local[:,0]<1)&(abs(local[:,2])<5)]
     if len(pad)==0:
         raise ValueError('No se pudo localizar la yema del pulgar')
@@ -107,9 +107,11 @@ def pose(bones,origin,basis,f,mode,pad):
 def device(parts,scale,recipe):
     """Account for the final hand contact correction applied after simplification."""
     from asset_fit import coords
-    origin,basis=phone_pose(recipe)
+    origin,basis=device_frame(recipe)
     local=np.concatenate([(coords(ob.data)/scale-origin)@basis for ob,s,k in parts
                           if s.startswith('ACC/phone/')])
+    if len(local)==24:
+        return origin+basis@local.mean(axis=0),basis,float(-np.ptp(local[:,1])*.5)
     shift=(local[:,0].min()+local[:,0].max())*.5
     return origin+basis[:,0]*shift,basis,float(local[:,1].min())
 
@@ -121,7 +123,9 @@ def animate(arm,bones,scale,parts,recipe,mode):
     scene.frame_start=1
     scene.frame_end=END
     origin,basis,front=device(parts,scale,recipe)
-    pad=pad_angle(parts,scale,bones,origin,basis,front) if mode=='browse' else 0
+    side=recipe.get('phone_hand','left').title()
+    reflect=np.diag([-1.,1.,1.]) if side=='Right' else I
+    pad=pad_angle(parts,scale,bones,origin,basis,front,side) if mode=='browse' else 0
     if arm.animation_data and arm.animation_data.action:
         arm.animation_data.action.use_fake_user=True
         arm.animation_data.action=None
@@ -129,7 +133,9 @@ def animate(arm,bones,scale,parts,recipe,mode):
         pb.matrix_basis=Matrix.Identity(4)
     prev={}
     for f in range(1,END+1):
-        for name,(r,t) in pose(bones,origin,basis,f,mode,pad).items():
+        for name,(r,t) in pose(bones,reflect@origin,reflect@basis,f,mode,pad).items():
+            name=name.replace('Left',side)
+            r=reflect@r@reflect
             pb=arm.pose.bones[name]
             pb.rotation_mode='QUATERNION'
             base=pb.bone.matrix_local.to_quaternion()
@@ -142,7 +148,7 @@ def animate(arm,bones,scale,parts,recipe,mode):
             pb.keyframe_insert(data_path='rotation_quaternion',frame=f,group=name)
     arm.animation_data.action.name='Usar_telefono' if mode=='browse' else 'Leer_telefono'
     scene.frame_set(1)
-    return dict(clip=arm.animation_data.action.name,frames=END,fps=scene.render.fps,
+    return dict(hand=side,clip=arm.animation_data.action.name,frames=END,fps=scene.render.fps,
                 swipe=[65,78] if mode=="browse" else None,
                 tap=[96,98] if mode=="browse" else None)
 
@@ -162,6 +168,7 @@ def check_export(path,motion):
     required={'LeftUpperArm','LeftLowerArm','LeftHand','Head','Neck'}
     if clip=='Usar_telefono':
         required.add('LeftThumbProximal')
+    required={k.replace('Left',motion.get('hand','Left')) for k in required}
     for channel in action['channels']:
         target=channel['target']
         if target['path']!='rotation':

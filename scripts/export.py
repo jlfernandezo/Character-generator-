@@ -149,16 +149,30 @@ if cap<32000:
   if s=='06 Bomber' and k=='Vista':priorities[i]=2.8
   if s=='07 Falda' and k=='Chino':priorities[i]=2.6
   if npc and cap<12000 and s.startswith('10') and k=='Piel':priorities[i]=.21*max(.45,cap/12000)
-preview=npc and cap==14000 and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
+# Reserve articulated skin before distributing the rest of the budget.
+# Use the same reduction with portrait eyes. A lateral cutoff favours the
+# little finger and can erase the index or thumb contact surface.
+if npc and (cap<12000 or recipe['phone'] and cap<18000):
+ for i,(_,s,k) in enumerate(parts):
+  if s.startswith('10 Antebrazos') and k=='Piel':
+   gripping=recipe['phone'] and s.endswith(recipe.get('phone_hand','left')[0].upper())
+   priorities[i]=max(priorities[i],.36 if gripping else .25)
+preview=npc and cap in (8000,14000) and os.getenv('SMS2_CLOSE_PREVIEW')=='1'
 static_eyes=preview and natural and recipe.get('face_rig')=='none'
 if preview:
  for i,(ob,s,k) in enumerate(parts):
   if s=='01 Rostro' and k in ('Piel','Labio','Bermellón','Avellana'):priorities[i]*=1.32
+  if static_eyes and recipe.get('makehuman') and s=='04 Cuello' and k=='Piel':
+   priorities[i]*=2.1 if cap==8000 else 1.55
   if static_eyes and s=='01 Rostro' and k=='Piel':
    priorities[i]*=.91
    # Preserve the lid opening and nose silhouette while reducing the back of the head.
    front=[v.index for v in ob.data.vertices if v.co.y<-.050*height and .88*height<v.co.z<.95*height]
-   ob.vertex_groups.new(name='protect').add(front,.32,'REPLACE')
+   group=ob.vertex_groups.new(name='protect')
+   group.add(front,.32,'REPLACE')
+   if recipe.get('makehuman'):
+    jaw=[v.index for v in ob.data.vertices if v.co.y<-.016*height and .85*height<v.co.z<.88*height]
+    group.add(jaw,.26,'REPLACE')
   if static_eyes and k=='Avellana':
    ob['npc_eye_rgb']=color(recipe['eyes'])[:3]
    if not Path('photo.flag').exists():
@@ -166,10 +180,6 @@ if preview:
     ob['npc_skin_seed']=str(recipe['seed'])
    ob['npc_iris']=recipe['iris_size']
    ob['npc_pupil']=recipe['pupil_size']
-  if s.startswith('10 Antebrazos') and k=='Piel':
-   # Concentrate collapses on the forearm instead of the fingertips.
-   distal=[v.index for v in ob.data.vertices if abs(v.co.x)>.255*height and v.co.z<.55*height]
-   ob.vertex_groups.new(name='protect').add(distal,.32,'REPLACE')
 # Reserve the exact panel cost before allocating the remaining triangles.
 # Glasses frames are thin closed tubes: decimation would break them, their cost is fixed.
 fixed=np.array([(recipe.get('makehuman') and s=='01 Rostro' and k in ('Labio','Bermellón')) or (static_eyes and k=='Avellana') or k in cards or k=='Montura' or (recipe.get('finish')=='natural' and k=='Pestañas') or compact_pleats(recipe,cap) and s=='07 Falda' and k=='Chino'
@@ -180,6 +190,9 @@ for i,(ob,s,k) in enumerate(parts):
   priorities[i]*=1+4000/cap
  # The unthinned face skin must not take budget from the rest of the character.
  if face and s+'|'+k in face.get('equivalent',{}):priorities[i]*=face['equivalent'][s+'|'+k]/counts[i]
+if static_eyes and recipe.get('makehuman'):
+ for i,(_,s,k) in enumerate(parts):
+  if s=='01 Rostro' and k=='Pómulo':fixed[i]=True
 if sum(counts)>cap:
  # The two original bill panels contributed 8 triangles each to the
  # estimator. Pay for their closed edge from the 1% safety margin.
@@ -203,6 +216,44 @@ if sum(counts)>cap:
   if number<=cap:break
   for (ob,s,k),keep in zip(parts,fixed):
    if not keep and tri(ob)>100 and s not in uv:reduce_mesh(ob,cap/number*.95)
+# Voxel remeshing followed by decimation can leave a detached triangle
+# between the fingers. Remove only islands with no connection to the skin.
+if npc:
+ import bmesh
+ for ob,s,k in parts:
+  if not (s.startswith('10 Antebrazos') and k=='Piel'):continue
+  bm=bmesh.new();bm.from_mesh(ob.data)
+  loose={v for f in bm.faces if len(f.verts)==3 and all(len(v.link_edges)==2 for v in f.verts) for v in f.verts}
+  if loose:
+   bmesh.ops.delete(bm,geom=list(loose),context='VERTS')
+   bm.to_mesh(ob.data);ob.data.update()
+  bm.free()
+# Collapsing across a tight finger crease can leave folded, intersecting
+# triangles. Relax only vertices on nonincident intersecting faces before
+# seating the handset and computing skin weights. Connectivity stays fixed.
+def untangle_hand(mesh):
+ from mathutils.bvhtree import BVHTree
+ mesh.calc_loop_triangles()
+ faces=[t.vertices[:] for t in mesh.loop_triangles]
+ neighbours=[set() for v in mesh.vertices]
+ for a,b in (e.vertices for e in mesh.edges):
+  neighbours[a].add(b);neighbours[b].add(a)
+ xyz=np.array([v.co[:] for v in mesh.vertices])
+ for _ in range(12):
+  tree=BVHTree.FromPolygons(xyz,faces,all_triangles=True)
+  hits={k for i,j in tree.overlap(tree) if i<j and not set(faces[i]).intersection(faces[j])
+        for k in (*faces[i],*faces[j])}
+  if not hits:break
+  idx=sorted(hits)
+  xyz[idx]=.55*xyz[idx]+.45*np.array([xyz[sorted(neighbours[k])].mean(0) for k in idx])
+  for k in idx:mesh.vertices[k].co=xyz[k]
+  mesh.update()
+
+
+if npc and recipe['phone']:
+ for ob,s,k in parts:
+  if s=='10 Antebrazos '+recipe.get('phone_hand','left')[0].upper() and k=='Piel':
+   untangle_hand(ob.data)
 for ob,s,k in parts:
  if 'protect' in ob.vertex_groups:ob.vertex_groups.remove(ob.vertex_groups['protect'])
 if static_eyes:
@@ -218,11 +269,13 @@ if static_eyes:
   skin_mesh.update()
  panel=next(o.data for o,s,k in parts if k=='Avellana')
  tree=BVHTree.FromPolygons([v.co for v in skin_mesh.vertices],[tuple(p.vertices) for p in skin_mesh.polygons])
+ import npc_eyes
+ offsets=npc_eyes.cornea()
  for v in panel.vertices:
   x,y,z=v.co
   hit=tree.ray_cast(Vector((x,-height,z)),Vector((0,1,0)))[0]
   if hit is not None:
-   v.co.y=hit.y-.00115*height
+   v.co.y=hit.y-offsets[v.index]*height
  panel.update()
  if recipe.get('makehuman'):
   # The two lash ribbons share the brow material. Fit their roots to the
@@ -297,7 +350,7 @@ if kit:
   if ob.name in kit_source:counts[ob.name]=kit_setup(ob,*kit_source[ob.name])
  Path('kit-export.json').write_text(json.dumps(dict(parts={n:len(v) for n,v in counts.items()},morphs=sorted({m for v in counts.values() for m in v}),
   missing=sorted(ob.name for ob,s,k in parts if ob.name not in kit_source))))
-rig.movement(arm,demo,recipe['phone'])
+rig.movement(arm,demo,recipe['phone'] and recipe.get('phone_hand')!='right')
 frames=rig.hand_frames(hand,recipe,bones,scale)
 clips=json.loads(Path('poses.json').read_text()) if Path('poses.json').exists() else {}
 report=dict(axes={k:dict(flex_axis=[round(float(x),5) for x in v['flex_axis']],abd_axis=[round(float(x),5) for x in v['abd_axis']],
@@ -372,6 +425,7 @@ studio.hide_viewport=True
 bpy.context.view_layer.objects.active=arm;arm.select_set(True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(fn+'.blend'),compress=True)
 for suffix,angle,frame in [('frente',-12,1),('espalda',154,1)]+([('prueba',18,71 if mobile else 25)] if demo else []):
+ if os.getenv('SKIP_PREVIEWS')=='1':break
  sc.frame_set(frame);view(angle);sc.render.filepath=os.path.abspath(fn+'-'+suffix+'.png')
  bpy.ops.render.render(write_still=True)
 if len(args)>4 and int(args[4]):

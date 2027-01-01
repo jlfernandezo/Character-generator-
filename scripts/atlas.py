@@ -236,7 +236,7 @@ def make_atlas(data,mats,mode,destination,recipe):
     medium=mode=='medium'
     tile=512 if medium else 256
     slots=sum(2 if s.endswith(('/crown','/visor')) else 1 for s in groups)
-    columns=5 if slots>16 else 4 if len(groups)>3 else 2   # 5x5 solo si los 16 casilleros no alcanzan
+    columns=5 if slots>16 else 4 if slots>4 or len(groups)>3 else 2   # 5x5 solo si los 16 casilleros no alcanzan
     atlas=Image.new('RGBA',(tile*columns,)*2)
     rim=None
     for section,parts in groups.items():

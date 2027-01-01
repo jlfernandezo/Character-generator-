@@ -322,11 +322,70 @@ def mark_seam(objs):
     return done
 
 
-for ob, (w, normals) in mark_seam(pieces).items():
+def smooth_crossing(surfaces):
+    # Use one normal field on both sides of the crossing. The vertex
+    # densities differ, so give each surface equal influence at the seam.
+    from mathutils.kdtree import KDTree
+    trees = []
+    for ob, (weight, normals) in surfaces.items():
+        if key(ob)[0] not in ('01 Rostro', '04 Cuello'):
+            continue
+        tree = KDTree(len(normals))
+        for i, v in enumerate(ob.data.vertices):
+            tree.insert(ob.matrix_world @ v.co, i)
+        tree.balance()
+        trees.append((tree, normals[:]))
+    radius = .009*height
+    for ob, (weight, normals) in surfaces.items():
+        if key(ob)[0] not in ('01 Rostro', '04 Cuello'):
+            continue
+        for i in np.flatnonzero(weight):
+            point = ob.matrix_world @ ob.data.vertices[int(i)].co
+            field = Vector()
+            for tree, ns in trees:
+                local = Vector()
+                for _, j, dist in tree.find_range(point, radius):
+                    local += ns[j]*(1-(dist/radius)**2)**2
+                field += local.normalized()
+            if field.length > 1.1 and field.dot(normals[i]) > 0:
+                normals[i] = normals[i].lerp(field.normalized(), .8*weight[i]).normalized()
+
+
+crossings = mark_seam(pieces)
+if os.path.exists('portrait.npz'):
+    smooth_crossing(crossings)
+for ob, (w, normals) in crossings.items():
+    if os.path.exists('portrait.npz') and key(ob)[0] in ('01 Rostro', '04 Cuello'):
+        # Average across geometric neighbours before UV splitting. Limit
+        # diffusion to the jaw/neck and avoid crossing folded surfaces.
+        rings = [[] for _ in normals]
+        for edge in ob.data.edges:
+            a, b = edge.vertices
+            if normals[a].dot(normals[b]) > .53:
+                rings[a].append(normals[b])
+                rings[b].append(normals[a])
+        for i, ring in enumerate(rings):
+            if ring and (key(ob)[0]=='04 Cuello' or ob.data.vertices[i].co.z < .89*height):
+                normals[i] = normals[i].lerp(sum(ring, Vector())/len(ring), .46).normalized()
     inv = ob.matrix_world.to_3x3().transposed()
     ob.data.normals_split_custom_set_from_vertices([(inv @ n).normalized() for n in normals])
     seam[ob.name] = w
 mark_seam(high)
+
+if os.path.exists('portrait.npz') and eye_panel is not None:
+    # Preserve separate UVs and the closing edge. Roll outer normals
+    # into the underlying cheek instead of lighting two isolated strips.
+    import mh_mouth
+    t, f = mh_mouth.parameters()
+    fade = np.maximum(f**2, np.abs(t)**4).ravel()
+    for lip in pieces:
+        if key(lip)[1] not in ('Labio', 'Bermellón'):
+            continue
+        ns = []
+        for i, v in enumerate(lip.data.vertices):
+            ok, _, n, _ = face.closest_point_on_mesh(v.co)
+            ns.append(v.normal.lerp(n, .92*fade[i]).normalized() if ok else v.normal)
+        lip.data.normals_split_custom_set_from_vertices(ns)
 
 
 def seam_faces(ob):
@@ -635,16 +694,23 @@ def around_eyes(ob):
 
 
 lids = mask(around_eyes)
+contact = lids
 if eye_panel is not None:
     # Retain some relief without projecting the high LOD's separate lips and lid rims.
     face_weight = mask(lambda ob: .22 if key(ob) == ('01 Rostro', 'Piel') else
                        0 if key(ob)[1] in ('Labio','Bermellón','Comisuras') else 1)
+    contact = np.minimum(lids, face_weight)
+    if os.path.exists('portrait.npz'):
+        # Keep the collar and hair's own AO even where the dense source
+        # would project irregular ear tubes and seams onto the neck.
+        face_weight = np.minimum(face_weight, mask(lambda ob: .12 if key(ob) in
+            (('01 Rostro','Pómulo'), ('04 Cuello','Piel')) else 1))
     lids = np.minimum(lids, face_weight)
 blend = pixels(colour)
 blend[:, :3] = blend[:, :3]*lids[:, None]+pixels(own)[:, :3]*(1-lids[:, None])
 colour.pixels.foreach_set(blend.ravel())
 # The lid ring tucks under the face skin: that seam is not a crease to darken.
-weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), lids)
+weight = np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) else (.3 if hairy(key(o)[1]) else 1)), contact)
 # Hair locks are thin two-sided strips: the projection can land on their back face and
 # invert the normal. Their shading comes from the hair cards, not from a normal map.
 relief = np.minimum(np.minimum(mask(lambda o: 0 if shiny(key(o)[1]) or hairy(key(o)[1]) else 1), lids), mask(seam_faces))
@@ -672,12 +738,38 @@ if eye_panel is not None:
     if os.path.exists('portrait.npz'):
         import mh_bake
         with np.load('portrait.npz') as pack:
-            mh_bake.finish(pack, SIZE, pieces, key, face, positions(eye_panel), albedo, skin_roughness)
+            covered = mh_bake.finish(pack, SIZE, pieces, key, face, positions(eye_panel),
+                                     albedo, skin_roughness, flat_normal, ao)
     npc_eyes.shade_skin(albedo.reshape(SIZE, SIZE, 4), loop_xyz, loop_uv,
                         triangles, positions(eye_panel))
     if 'npc_skin_rgb' in eye_panel:
         npc_skin.extend(SIZE, covered, albedo, flat_normal, skin_roughness)
     npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
+    # The strip is outside all other UVs. Keep the cornea clear of
+    # projection noise and use its actual curvature for the specular lobe.
+    h, w, _, _ = npc_eyes.layout(SIZE)
+    eye_area = np.s_[-h:, :2*w]
+    skin_roughness.reshape(SIZE,SIZE)[eye_area] = .265
+    flat_normal.reshape(SIZE,SIZE,4)[eye_area][:,:,:3] = [.5,.5,1]
+
+from hand_atlas import hand_texels
+
+if RIG:
+    for ob in pieces:
+        region, pigment = key(ob)
+        if not region.startswith('10 Antebrazos') or pigment != 'Piel':
+            continue
+        mesh = ob.data
+        mesh.calc_loop_triangles()
+        uv = np.array([t.uv[:] for t in mesh.uv_layers['NPC'].data])
+        area = hand_texels(SIZE, uv[[t.loops[:] for t in mesh.loop_triangles]])
+        # Keep the hand's own pigment even when a projection misses between
+        # fingers. Avoid importing opposing normals from the adjacent pad.
+        base = np.median(pixels(own)[area, :3], axis=0)
+        albedo[area, :3] = np.clip(albedo[area, :3], .68*base, 1.28*base)
+        flat_normal[area, :3] = .18*flat_normal[area, :3]+.82*np.array([.5, .5, 1])
+        ao[area] = np.maximum(.72, ao[area])
+        skin_roughness[area] = np.clip(skin_roughness[area], .5, .85)
 normal.pixels.foreach_set(flat_normal.ravel())
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
@@ -685,7 +777,7 @@ orm[:, 0] = .25+.75*ao
 orm[:, 1] = skin_roughness
 if RIG:
     # Keep skin highlights broad and give woven surfaces a matte response.
-    matte = 1-mask(lambda o: gloss_limit(key(o)[1]))
+    matte = 1-mask(lambda o: .57 if o == face and eye_panel is not None else gloss_limit(key(o)[1]))
     orm[:, 1] = np.maximum(orm[:, 1], matte)
 orm[:, 2] = 0
 packed = image('NPC orm', (1, 1, 0, 1), True)
@@ -771,6 +863,23 @@ def same_keys(objs):
             if n not in have:
                 o.shape_key_add(name=n, from_mix=False).value = 0
 
+
+if eye_panel is not None and os.path.exists('portrait.npz'):
+    eye_panel.shape_key_add(name="Basis", from_mix=False)
+    coords = np.array([v.co[:] for v in eye_panel.data.vertices])
+    for name, target in npc_eyes.poses(coords):
+        shape = eye_panel.shape_key_add(name=name, from_mix=False)
+        shape.data.foreach_set("co", target.astype(np.float32).ravel())
+    for ob in cards:
+        if key(ob) != ('01 Rostro', 'Cejas'):
+            continue
+        uv = np.zeros((len(ob.data.vertices), 2))
+        for loop in ob.data.loops:
+            uv[loop.vertex_index] = ob.data.uv_layers.active.data[loop.index].uv
+        target = npc_eyes.closed_lashes(np.array([v.co[:] for v in ob.data.vertices]), uv, coords)
+        ob.shape_key_add(name="Basis", from_mix=False)
+        shape = ob.shape_key_add(name="blink", from_mix=False)
+        shape.data.foreach_set("co", target.astype(np.float32).ravel())
 
 bodies = []
 for name, objs in groups.items():

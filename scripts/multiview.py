@@ -16,7 +16,21 @@ def profile(recipe):
     # Centreline samples of the natural human.py surface and upper lip.
     mid = [[0.,9.374,0.],[0.,10.262,-1.84],[0.,11.238,-3.39],
            [0.,9.601,face.seam(0.)],[0.,9.376,-10.1]]
-    q = head_chain('01 Rostro',np.vstack((eyes,mid))+face.D,recipe)
+    points = np.vstack((eyes,mid))+face.D
+    if recipe.get("makehuman"):
+        from mh_finish import facial_surface, sculpt
+        from mh_mouth import seam
+        from npc_eyes import opening
+        # Fit signed offsets from the actual MakeHuman root and apex.
+        # Keep the neutral lip/chin probes where separate surfaces take over.
+        x, z = opening(1, recipe)
+        points[:2] = face.D + np.stack((x[2,[0,-1]], face.eY(1,x[2,[0,-1]],z[2,[0,-1]]),
+                                       z[2,[0,-1]]), axis=1)
+        points[4,2] = face.D[2]-3.55
+        points[5,2] = face.D[2]+seam(0.)
+        points[2:5,1] = facial_surface(np.zeros(3), points[2:5,2]-face.D[2], points[2:5,1])
+        points = sculpt(points, recipe.get("smile",0.))
+    q = head_chain('01 Rostro',points,recipe)
     return (q[3:,1]-q[2,1])/(2*q[:2,0].mean())
 
 

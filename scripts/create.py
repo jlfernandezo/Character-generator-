@@ -46,7 +46,7 @@ def recipe(args):
  c={**DEFAULT,**PRESETS[args.preset]}
  if args.base:
   new=json.loads(Path(args.base).read_text())
-  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','assets','nedo','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
+  if not isinstance(new,dict) or set(new)-set(DEFAULT)-{'makehuman','smile','skin_age','assets','nedo','phone_hand','smartphone','case_color','phone_action','camera_action'}:raise ValueError('Usar una receta .json creada por este generador')
   c.update(new)
  if args.sex and args.sex!=c['sex']:
   if args.sex=='female':
@@ -62,10 +62,12 @@ def recipe(args):
   c['outer']='none'
  for key in DEFAULT:
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
- for key in ('makehuman','smile'):
+ for key in ('makehuman','smile','skin_age'):
   if getattr(args,key,None) is not None:c[key]=getattr(args,key)
  if type(c.get('makehuman',False))!=bool or type(c.get('smile',0)) not in (int,float) or not 0<=c.get('smile',0)<=1:
   raise ValueError('Revisa --makehuman y --smile (0 a 1)')
+ if 'skin_age' in c and (not c.get('makehuman') or type(c['skin_age'])!=int or not 18<=c['skin_age']<=85):
+  raise ValueError('--skin-age requiere --makehuman y una edad adulta entre 18 y 85')
  if (c['cut']=='waves' or c.get('smile')) and not c.get('makehuman'):
   raise ValueError('waves y --smile requieren --makehuman')
  if c['cut']=='waves' and c['cap']:raise ValueError('Usa waves sin gorra')
@@ -79,10 +81,17 @@ def recipe(args):
   from assets import configure
   configure(c,getattr(args,'assets',None),args.base)
  action=getattr(args,'phone_action',None)
- if action or getattr(args,'smartphone',None) or getattr(args,'case_color',None):
+ side=getattr(args,'phone_hand',None)
+ if side or action or getattr(args,'smartphone',None) or getattr(args,'case_color',None):
   if args.phone is False:raise ValueError('No combinar --no-phone con un modelo, acción o color de teléfono')
   c['phone']=True
  if c['phone']:
+  side=side or c.get('phone_hand','left')
+  if side not in ('left','right'):raise ValueError('Mano de teléfono no válida')
+  if side=='right' and (c['bag'] or c['camera'] and (getattr(args,'camera_action',None) or c.get('camera_action','shoot'))=='shoot'):
+   raise ValueError('La bolsa o el disparador ocupan la derecha. Usa --phone-hand left.')
+  if side=='right':c['phone_hand']=side
+  else:c.pop('phone_hand',None)
   c['smartphone']=getattr(args,'smartphone',None) or c.get('smartphone','standard')
   if c['smartphone'] not in MODELS:raise ValueError('Modelo de teléfono no válido')
   if action or 'phone_action' in c or getattr(args,'demo',False):
@@ -94,6 +103,7 @@ def recipe(args):
    if not isinstance(c['case_color'],str) or not re.fullmatch('#?[a-fA-F0-9]{6}',c['case_color']):raise ValueError('Usa RRGGBB para --case-color')
    c['case_color']=c['case_color'].lstrip('#').lower()
  else:
+  c.pop('phone_hand',None)
   c.pop('smartphone',None)
   c.pop('case_color',None)
   c.pop('phone_action',None)
@@ -124,7 +134,8 @@ def main():
  ap.add_argument('--outfit',choices=OUTFITS,help='Aplicar el conjunto antes de las prendas y colores individuales')
  ap.add_argument('--camera-action',choices=('shoot','none'),help='Con --camera: incluir (shoot, por defecto) o no el clip Tomar_foto')
  ap.add_argument('--phone-action',choices=('read','browse','hold'),help='Leer, deslizar y tocar con el pulgar o solo sostener el teléfono')
- ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono en la mano izquierda')
+ ap.add_argument('--phone-hand',choices=('left','right'),help='Mano que sostiene el teléfono (left por defecto)')
+ ap.add_argument('--smartphone',choices=MODELS,help='Modelo de teléfono')
  ap.add_argument('--case-color',help='Color de la funda RRGGBB')
  ap.add_argument('--nedo',choices=('off',*fabric.SLOTS),help='Simular la caída en reposo antes de crear los niveles de detalle')
  ap.add_argument('--nedo-root',type=Path,help='Repositorio local de NeDO de confianza. También admite NEDO_ROOT')
@@ -151,13 +162,15 @@ def main():
   else:ap.add_argument('--'+key,type=type(value))
  ap.add_argument('--calibrate-views',type=Path,nargs='+',help='JSON de control frontal y oblicuos en el mismo orden')
  ap.add_argument('--fit-views',type=Path,nargs='+',help='Una o dos referencias oblicuas con --fit-face')
- ap.add_argument('--makehuman',action=argparse.BooleanOptionalAction,default=None,help='Acabado MakeHuman para NPC SMS2 de 14000 triángulos')
+ ap.add_argument('--makehuman',action=argparse.BooleanOptionalAction,default=None,help='Acabado MakeHuman para NPC SMS2 de 8000 o 14000 triángulos')
+ ap.add_argument('--skin-age',type=int,help='Marcas de expresión de la piel adulta MakeHuman (18 a 85)')
  ap.add_argument('--smile',type=float,help='Sonrisa en reposo del retrato MakeHuman (0 a 1)')
  ap.add_argument('--fit-face',type=Path,help='Ajustar proporciones desde el JSON de detect_face.py')
  ap.add_argument('--photo-pbr',type=float,help='Intensidad de relieve y rugosidad de la foto (0–1, por defecto 0.8)')
  ap.add_argument('--skin-photo',type=Path,help='JSON local con fotografía frontal y puntos de la cara')
  ap.add_argument('--portrait',action='store_true',help='Añadir retratos frontal y tres cuartos de cada nivel')
  ap.add_argument('--demo',action='store_true',help='Incluir el clip de diagnóstico en los archivos finales')
+ ap.add_argument('--skip-previews',action='store_true',help='Omitir PNG de estudio y NPC en lotes (conserva los GLB y .blend)')
  ap.add_argument('--samples',type=int,default=8)
  ap.add_argument('--npc',action='store_true',help='Añadir por nivel un GLB para juego con un solo material horneado desde 100.000 triángulos (admite desde 4000)')
  ap.add_argument('--npc-texture',type=int,default=1024,help='Lado de las texturas del NPC: 512, 1024 o 2048')
@@ -214,17 +227,18 @@ def main():
   if args.poses:
    import hand
    clips=hand.clips(json.loads(args.poses.read_text()),c['joint_laxity'],hand.load_presets(*args.pose_presets),args.strict)
-   if c['phone'] and any(key['left'] is not None for clip in clips.values() for key in clip['keys']):
-    raise ValueError('El teléfono ocupa la mano izquierda. Usa right, deja left en rest o desactiva el teléfono con --no-phone.')
+   if c['phone'] and any(key[c.get('phone_hand','left')] is not None for clip in clips.values() for key in clip['keys']):
+    occupied='derecha' if c.get('phone_hand')=='right' else 'izquierda'
+    raise ValueError(f'El teléfono ocupa la mano {occupied}. Deja esa mano en rest o usa --no-phone.')
  except (OSError,ValueError) as e:ap.error(str(e))
  import npc
  if args.npc_texture not in npc.TEXTURES:ap.error('--npc-texture admite 512, 1024 o 2048')
  if args.rig!='generador' and not args.npc:ap.error('--rig requiere --npc')
  rig=None if args.rig=='generador' else args.rig
  # Only the SMS2 NPC prototype uses fixed eye panels, never a morphable avatar.
- if rig!='sms2' or args.avatar_kit or c['triangles']!=[14000] or c['finish']!='natural':
+ if rig!='sms2' or args.avatar_kit or not set(c['triangles']) <= {8000,14000} or c['finish']!='natural':
   os.environ.pop('SMS2_CLOSE_PREVIEW',None)
-  if c.get('makehuman'):ap.error('--makehuman requiere --npc --rig sms2 --finish natural --triangles 14000 sin --avatar-kit')
+  if c.get('makehuman'):ap.error('--makehuman requiere --npc --rig sms2 --finish natural --triangles 14000 u 8000 sin --avatar-kit')
  elif c.get('makehuman'):
   import mh_finish
   if not mh_finish.installed():ap.error('Faltan muestras de MakeHuman. Ejecuta python3 -B scripts/setup_makehuman.py --download')
@@ -263,7 +277,7 @@ def main():
    if addon:cmd.append(addon)
    logfile=tmp/'build.log'
    with logfile.open('w') as log:
-    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0','KIT':'1' if kit else '0'})
+    result=subprocess.run(cmd,cwd=tmp,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'NPC':'1' if game else '0','KIT':'1' if kit else '0','SKIP_PREVIEWS':str(int(args.skip_previews))})
    if result.returncode:raise SystemExit(logfile.read_text(errors='replace')[-3500:]+'\nFalló Blender')
   if args.npc:
    # The bake reads folds, seams and the face from a dense build of the same recipe.
@@ -312,7 +326,7 @@ def main():
    if results and results[0]['joint_limits']!=report['joint_limits']:raise ValueError('Cambiaron los límites articulares entre LOD')
    if args.npc:
     glb=tmp/(stem+'-npc.glb')
-    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,tmp/(stem+'-npc.png'),rig)
+    info=npc.bake(blender,tmp/(stem+'.blend'),source_blend,glb,args.npc_texture,None if args.skip_previews else tmp/(stem+'-npc.png'),rig)
     npc.patch(glb,None if rig else limits)
     report['npc']={**npc.verify(glb,tmp/(stem+'.glb'),cap,report,rig),**info}
     if stem in kits:

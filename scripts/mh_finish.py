@@ -62,6 +62,7 @@ def prepare(folder, recipe, photo):
     # NumPy only inside Blender. Store the masks in the temporary bake directory.
     data = dict(
         tone=tile(recipe["sex"]),
+        maturity=np.clip((recipe.get("skin_age", 32)-24)/50, 0., 1.),
         skin=np.array(list(bytes.fromhex(recipe["skin"]))),
         wool=tile("wool"),
         knit=tile("knit"),
@@ -117,12 +118,12 @@ def facial_surface(x, h, original):
     # Keep a smooth nasion and a round tip even with low-resolution depth tiles.
     bridge = PchipInterpolator(
         [-6.5, -5.1, -4.65, -4.14, -3.55, -3.2, -2.35, -1.15, 0, 1.8],
-        [13.04, 12.76, 12.79, 13.55, 14.19, 14.16, 13.77, 13.16, 12.69, 12.89],
+        [13.04, 12.76, 12.79, 13.55, 14.28, 14.25, 13.81, 13.12, 12.61, 12.89],
     )(np.clip(h, -6.5, 1.8))
     width = 1.10 + 0.26 * np.exp(-(((h + 3.5) / 0.94) ** 2))
     nose = 12.03 + 0.47 * np.exp(-(((h + 4.95) / 1.45) ** 2))
     nose = nose + (bridge - nose) * np.exp(-((x / width) ** 2))
-    nose += 0.87 * np.exp(-(((u - 1.25) / 0.52) ** 2) - ((h + 3.99) / 0.57) ** 2)
+    nose += 0.74 * np.exp(-(((u - 1.28) / 0.55) ** 2) - ((h + 3.99) / 0.57) ** 2)
     nose_mask = smooth((2.48 - u) / 1.18) * smooth((h + 5.62) / 1.06)
     surface += nose_mask * (nose - surface)
     # Blend out the lip relief already provided by separate lip surfaces.
@@ -131,7 +132,14 @@ def facial_surface(x, h, original):
     groove = np.exp(-(((h + 5.36) / 0.56) ** 2))
     ridge = np.exp(-(((u - 0.48) / 0.24) ** 2))
     philtrum = groove * (0.070 * ridge - 0.044 * np.exp(-((x / 0.32) ** 2)))
-    return original + weight * (surface - original) + philtrum
+    # A shallow alar sulcus, canine fossa and zygomatic arch in the same
+    # coordinate frame as the nostrils. Never displace the scalp or ears.
+    def patch(cx, cz, sx, sz):
+        return np.exp(-((u-cx)/sx)**2 - ((h-cz)/sz)**2)
+    planes = (.078*patch(4.6,-2.16,2.25,2.15) + .055*patch(5.1,-5.5,1.9,2.3)
+              - .12*patch(1.83-.21*(h+4),-4.06,.25,.61)
+              - .045*patch(2.33,-4.95,.78,1.14))
+    return original + weight * (surface - original) + philtrum + planes
 
 
 def sculpt(points, smile):
@@ -140,6 +148,12 @@ def sculpt(points, smile):
     h = z - 167
     u = abs(x)
     side = smooth((y - 4) / 4)
+    # Round the mastoid transition behind each ear and soften the gonial
+    # angle without widening the chin or moving the upper cap attachment.
+    mastoid = np.exp(-((u-6.1)/1.55)**2-((h+4.5)/2.35)**2-((y-1.6)/3.4)**2)
+    angle = np.exp(-((u-5.2)/1.65)**2-((h+8.4)/1.6)**2-((y-6)/3.1)**2)
+    points[:, 0] += np.sign(x)*(.17*mastoid - .14*angle)
+    points[:, 2] += .21*angle
     # Move the corners and adjacent tissue together without squeezing the jaw.
     lips = np.exp(-(((h + 6.55) / 1.85) ** 2) - (x / 4.25) ** 4) * side
     cheeks = np.exp(-(((u - 3.9) / 2.0) ** 2) - ((h + 3.6) / 2.3) ** 2) * side
@@ -192,50 +206,67 @@ def fibers(recipe, tiles, path):
         elif key in ("beard", "moustache"):
             u = x + 0.013 * np.sin(9 * y + 11 * x)
             grain = read("beard", abs((u * 3.7) % 2 - 1), y)
-            a = (
-                (0.69 + 0.42 * grain + 0.24 * noise)
-                * smooth((y + 0.06 * noise) * 6)
-                * smooth((1 - y + 0.04 * noise) * 7)
-            )
-            a *= smooth((0.5 - abs(x - 0.5) + 0.02 * noise) * 13)
-            value = 0.8 + 0.43 * grain + 0.21 * noise
-            rgb = base * 1.22 + 4
+            # Break up the alpha-test boundary with curved, oriented tufts.
+            # A local random stream keeps the neighbouring cards unchanged.
+            hair = np.random.default_rng(recipe["seed"] + 173)
+            rows = 18 if key == "beard" else 6
+            bend = x + .006*np.sin(16*x+13*y)+.003*np.sin(31*x-17*y)
+            tuft = map_coordinates(hair.normal(size=(rows, w//3)),
+                                   [rows*y, bend*w/3], order=1, mode="reflect")
+            clump = map_coordinates(hair.normal(size=(4, 56)), [4*y, bend*56], order=1, mode="reflect")
+            root = y + .043*tuft + .041*clump
+            body = smooth((root+.023)*4.5)*smooth((1-y + .043*tuft)*5)
+            body *= smooth((.5-abs(x-.5)+.014*tuft)*13)
+            a = body*(.60+.26*grain+.23*tuft+.13*noise)
+            value = .78+.51*grain+.31*tuft+.16*noise
+            rgb = base*1.27+5
         else:
-            u = x + 0.022 * np.sin(7 * y + x * 3)
-            stripe = (
-                0.63
-                + 0.35 * np.sin(u * 350)
-                + 0.2 * np.cos(u * 1144 + y * 6)
-                + 0.26 * np.sin(u * 153)
-                + 0.19 * np.cos(u * 24 + y * 8)
-            )
-            a = (
-                smooth(np.minimum(x, 1 - x) * 7)
-                * smooth(
-                    (
-                        y
-                        + 0.035 * np.sin(x * 163)
-                        + 0.022 * np.sin(x * 374)
-                        + 0.027 * noise
-                    )
-                    * 10
-                )
-                * smooth((1 - y) * 8)
-            )
-            a = np.clip(a * (1.2 + stripe * 0.49), 0, 1)
+            # Seeded bundles of different widths replace periodic stripes
+            # that beat against the card grid at game distance.
+            strand_rng = np.random.default_rng(recipe["seed"] + w + round(x0*side))
+            u = x + .025*np.sin(5*y + 4*x) + .004*np.sin(15*y + 23*x)
+            def bundle(rows, count):
+                return map_coordinates(strand_rng.normal(size=(rows,count)),
+                                       [y*rows, u*count], order=1, mode="reflect")
+            lock = bundle(4, 26)
+            fiber = bundle(7, 170)
+            edge = smooth((np.minimum(x, 1-x)+.018*lock)*8)
+            tips = smooth((y+.045*lock+.043*fiber-.012)*7)
+            a = edge*tips*smooth((1-y+.02*fiber)*7)
             if key == "wisp":
-                a *= smooth((stripe - 0.42) / 0.32)
-            value = (
-                read("strands", u, y)
-                * 1.36
-                * (0.56 + 0.66 * stripe)
-                * (1 - 0.55 * y**1.7)
-            )
-            rgb = base * 1.12 + 5
+                a *= smooth((fiber+.44*lock+.64)*1.4)
+            value = (.88+.13*lock+.13*fiber+.035*noise+.20*read("strands", u, y))
+            value *= (.97-.16*y)
+            rgb = base * 1.06 + 4
         color = rgb * value[:, :, None]
-        if key != "lash":
-            gray = recipe.get("hair_gray", 0)
-            color += (160 - color) * gray
+        gray = recipe.get("hair_gray", 0)
+        if gray and key != "lash":
+            # Seed a separate field so canities never change the alpha atlas.
+            # Irregular short tufts follow the growth direction and break up
+            # the repeated beard UVs without imposing stripes on the jaw.
+            field = np.random.default_rng(recipe["seed"] + 71 + round(10000*x0+100*y0))
+            depth = 22 if key in ("beard", "moustache") else 7
+            jitter = map_coordinates(field.normal(size=(depth, max(8,w//3))),
+                                     [depth*y, (x+.012*np.sin(8*y+19*x))*w/3],
+                                     order=1, mode="reflect")
+            mix = np.clip(gray + 1.45*gray*(1-gray)*jitter, 0, 1)
+            if key.startswith("brow"):
+                mix *= .59
+            if key in ("beard", "moustache"):
+                patch = map_coordinates(field.normal(size=(5, 26)), [5*y, 26*x], order=1, mode="reflect")
+                mix *= np.clip(.54 + .30*smooth((1-y)*3) + .25*patch, .2, 1.)
+            silver = np.clip(89 + 55*value + 25*jitter, 65, 210)
+            color += (silver[:,:,None] - color) * mix[:,:,None]
+        # MASK coverage becomes binary at runtime. Carry partial skin
+        # colour in the sparse roots so mipmaps retain a soft transition.
+        if key in ("beard", "moustache", "edge"):
+            if key == "edge":
+                blend = .55*smooth((.21-y-.028*fiber)/.16)
+            else:
+                blend = .62*smooth((.36-root)/.31)
+                blend += .35*smooth((y-.79)/.21)
+            skin = np.array(list(bytes.fromhex(recipe["skin"])), float)
+            color += (skin*.86-color)*blend[:,:,None]
         rgba = np.dstack((color, 255 * a))
         atlas.paste(
             Image.fromarray(np.clip(rgba, 0, 255).astype("uint8")),

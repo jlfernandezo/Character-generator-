@@ -102,12 +102,19 @@ def finish(size, xyz, uv, triangles, eyes, albedo, normal, rough, base, seed):
     rough[index] += weight*(matte-rough[index])
     # Differentiate relief in tangent texture space. Never sample across an island cut.
     height = np.full(size*size,np.nan,np.float32)
-    height[index] = pores
+    # Secondary relief survives even when the glossy part of the upper
+    # cheek falls into the projection exclusion zone around the lids.
+    x, _, z = points.T
+    u = np.abs(x)
+    trough = np.exp(-((u-.96)/.52)**4 - ((z+.29-.19*(u-1)**2)/.083)**2)
+    sulcus = np.exp(-((u-.52+.36*(z+1.23))/.079)**2 - ((z+1.61)/.4)**2)
+    height[index] = pores + .9*trough + .76*sulcus
     slopes = []
     for delta in (1,size):
         a = height[np.maximum(index-delta,0)]
         b = height[np.minimum(index+delta,size*size-1)]
-        slope = np.nan_to_num(b-a)
+        # Use a one-sided derivative at island edges.
+        slope = np.where(np.isnan(b), height[index], b) - np.where(np.isnan(a), height[index], a)
         if delta == 1:
             slope[(index%size == 0) | (index%size == size-1)] = 0
         slopes.append(slope)
