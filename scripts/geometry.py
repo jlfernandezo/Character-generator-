@@ -162,7 +162,7 @@ def build(config,limit,destination,source=None,photo_pbr=.8):
   from atlas import make_atlas
   data,uv=make_atlas(data,mats,mode,Path(destination).with_name('atlas.png'),config)
  groom.save(recipe,limit,Path(destination).parent)
- if recipe.get('makehuman') and limit==14000:
+ if recipe.get('makehuman') and limit in (8000,14000):
   from mh_finish import prepare
   prepare(Path(destination).parent,recipe,source)
  if recipe.get('finish')=='natural':

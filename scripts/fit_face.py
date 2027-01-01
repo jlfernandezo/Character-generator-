@@ -121,9 +121,14 @@ def predict(recipe):
             [0.,9.,mh_mouth.NOSE_BASE],
             [mh_mouth.HALF_WIDTH,8.,mh_mouth.seam(1.)],
             [0.,9.,mh_mouth.seam(0.)]])
+        import npc_eyes
+        x,z = npc_eyes.opening(1,recipe)
+        for i, row, col in ((1,2,-1),(2,-1,9),(3,2,0),(4,0,9)):
+            points[i] = face.D + [x[row,col],face.eY(1,x[row,col],z[row,col]),z[row,col]]
         points=sculpt(points,recipe.get('smile',0.))
     q = head_chain('01 Rostro',points,recipe)
-    q[[2,4]] += .97*recipe['lid_rest']*(q[-2:]-q[[2,4]])
+    if not recipe.get('makehuman'):
+        q[[2,4]] += .97*recipe['lid_rest']*(q[-2:]-q[[2,4]])
     # Orthographic projection, averaged across symmetric features.
     return np.array([q[1,0]-q[3,0],q[2,2]-q[4,2],2*q[5,0],
                      q[0,2]-q[6,2],2*q[7,0],q[0,2]-q[8,2]])/(2*q[0,0])

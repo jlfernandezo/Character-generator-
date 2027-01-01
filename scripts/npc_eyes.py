@@ -56,7 +56,7 @@ def eye_colour(x, z, side, rgb, iris_size, pupil_size):
     colour = mix(colour, [.42,.21,.16], .46*ramp(1-(z-bottom)/.058))
     glint = np.exp(-((dx-.175)**2+(dz-.145)**2)/.0065)
     glint += .43*np.exp(-((dx+.16)**2+(dz+.14)**2)/.0027)
-    return mix(colour, [.98,.96,.89], glint)
+    return mix(colour, [.98,.96,.89], .65*glint)
 
 
 def layout(size):
@@ -123,3 +123,56 @@ def shade_skin(atlas, xyz, uv, triangles, eyes):
             weights = np.column_stack((a[ok],b[ok],1-a[ok]-b[ok]))
             x,_,z = (weights@xyz[ids]).T
             atlas[v[ok],u[ok],:3] *= lid_shading(x,z,panel_xyz)
+
+
+def opening(side, recipe):
+    """The rest control lowers the upper rim, leaving the globe unchanged."""
+    x, z = panel(side)
+    smile = recipe.get("smile", 0.)
+    asym = .018 * side * (1 if recipe["seed"] % 2 else -1)
+    closure = recipe.get("lid_rest", .20) - .20 + asym
+    return x, (z - closure * (z-z[0])) * (1-.31*smile) - .073*smile
+
+
+def cornea():
+    """Depth above the reduced socket, in units of stature. Sink the rim."""
+    x, z = coordinates().T
+    edge = np.sin(np.linspace(0, np.pi, 5))[:, None]
+    taper = np.tile(edge * (1-np.linspace(-1, 1, 19)**2), (2, 1)).ravel()
+    return .00072 + taper*(.00033 + .00031*np.exp(-(x*x+z*z)/.40))
+
+
+def poses(points):
+    """Slide interior samples along the cap. Fix the canthi during gaze shifts."""
+    p = points.reshape(2, 5, 19, 3)
+    closed = .69*p[:, :1] + .31*p[:, -1:]
+    blink = np.broadcast_to(closed, p.shape).copy()
+    # The skin under the aperture is continuous. Hide the closed edge behind it.
+    blink[..., 1] += .003
+    yield "blink", blink.reshape(points.shape)
+    u = np.linspace(-1, 1, 19)
+    for name, direction in (("lookLeft", -1), ("lookRight", 1)):
+        moved = p.copy()
+        for eye, dest in zip(p, moved):
+            sign = np.sign(eye[0,-1,0]-eye[0,0,0])
+            for i, row in enumerate(eye):
+                shift = direction * sign * .19 * (1-u*u) * np.sin(i*np.pi/4)
+                for j in range(3):
+                    dest[i,:,j] = np.interp(u+shift, u, row[:,j])
+        yield name, moved.reshape(points.shape)
+
+
+def closed_lashes(points, uv, panels):
+    """Move only the lash ribbons, which occupy their own tile above the brows."""
+    from groom import LASH
+    u0, v0, u1, v1 = LASH
+    u, v = uv.T
+    lash = (u > u0) & (u < u1) & (1-v > v0) & (1-v < v1)
+    out = points.copy()
+    for eye in panels.reshape(2, 5, 19, 3):
+        keep = lash & (points[:, 0]*eye[2,9,0] > 0)
+        # Use the card parameter, since the tips flare away from their roots.
+        t = (u[keep]-u0-.004)/(u1-u0-.008)
+        col = np.clip(np.rint(t*18).astype(int), 0, 18)
+        out[keep] += .69*(eye[0,col]-eye[-1,col])
+    return out

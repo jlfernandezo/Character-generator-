@@ -11,7 +11,7 @@ natural=recipe.get('finish')=='natural'
 fine=budget>=80000
 medium_hair=budget>=24000
 import os
-close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget==14000
+close_preview=os.getenv('SMS2_CLOSE_PREVIEW')=='1' and budget in (8000,14000)
 if natural:
  brow_hair=mat('Cejas',recipe['hair'])
  whiskers=mat('Vello de barba',recipe['hair'])
@@ -54,7 +54,13 @@ def detail(x,z):
   dx=u-3.12
   socket=g((dx/1.69)**2)*g((z-.04)/.91)
   plane=8.12-.115*dx-.18*dx**2
-  y+=socket*(fc.eY(1,u,z)-plane+.15)
+  if recipe.get('makehuman'):
+   # Wrap the lids around the cap and fade the tangent before the temples.
+   y+=socket*(fc.eY(1,u,z)-plane+.10)
+   cap=g((dx/1.27)**2)*g((z-.02)/.56)
+   y+=.43*cap*clip(fc.gY(1,u,z)-.12-y,-.45,.45)
+   y+=.085*g((z+.54)/.24)*g((dx/1.44)**2)
+  else:y+=socket*(fc.eY(1,u,z)-plane+.15)
   arc=.49-.18*(dx-.16)**2
   y+=g((dx/1.57)**2)*(.105*g((z-arc-.13)/.21)-.105*g((z-arc-.42)/.16))
  return y
@@ -120,9 +126,7 @@ for s in [-1,1]:
   return .018*g(r/.52) if natural else 0.
  if portrait_eye:
   import npc_eyes
-  x,z=npc_eyes.panel(s)
-  if recipe.get('makehuman'):
-   z=z*(1-.31*recipe.get('smile',0.))-.073*recipe.get('smile',0.)
+  x,z=npc_eyes.opening(s,recipe) if recipe.get('makehuman') else npc_eyes.panel(s)
   y=front(x,z)+.06
   grid(iris,xyz(x,y,z),False,False,s>0,resample=False)
   if recipe.get('makehuman'):
@@ -196,7 +200,7 @@ for s in [-1,1]:
   t=L(0,1,24 if fine else 15 if medium_hair else 9)[None,:]
   x,z=brow(t)
   v=L(-1,1,6 if fine else 4 if medium_hair else 3)[:,None]
-  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.39 if portrait_eye else 1.)*(.9 if feminine else 1.12)
+  half=val([.31,.47,.40,.29,.07],t)*brow_scale*(1.13 if portrait_eye else 1.)*(.9 if feminine else 1.12)
   z=z-v*half+s*.044*sin(4.2*t)
   groom.card(brow_hair,on(x,z,.053+.065*(1-v*v)), 'brow' if s==1 else 'brow2',s<0)
  else:

@@ -33,12 +33,12 @@ def surface(front, upper):
     taper = np.maximum(0.018, 1 - t * t)
     if upper:
         height = (0.575 + 0.147 * np.exp(-(((u - 0.26) / 0.16) ** 2))) * taper**0.83
-        arc = 0.157
+        arc = 0.198
     else:
         height = -0.80 * taper**1.18
-        arc = 0.186
+        arc = 0.229
     z = seam(t) + f * height
-    offset = (0.113 * (1 - f) + arc * np.sin(np.pi * f)) * taper**0.75
+    offset = (0.113 * (1 - f) + arc * np.sin(np.pi * f) * (1 + (0.37 if upper else -0.23)*(0.5-f))) * taper**0.75
     y = front(x, z) + offset + 0.024 - 0.042 * f**5
     return np.stack((x, y, z), axis=-1)
 

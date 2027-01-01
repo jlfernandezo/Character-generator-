@@ -678,6 +678,12 @@ if eye_panel is not None:
     if 'npc_skin_rgb' in eye_panel:
         npc_skin.extend(SIZE, covered, albedo, flat_normal, skin_roughness)
     npc_eyes.paint(albedo, SIZE, (eye_panel['npc_eye_rgb'], eye_panel['npc_iris'], eye_panel['npc_pupil']))
+    # The strip is outside all other UVs. Keep the cornea clear of
+    # projection noise and use its actual curvature for the specular lobe.
+    h, w, _, _ = npc_eyes.layout(SIZE)
+    eye_area = np.s_[-h:, :2*w]
+    skin_roughness.reshape(SIZE,SIZE)[eye_area] = .265
+    flat_normal.reshape(SIZE,SIZE,4)[eye_area][:,:,:3] = [.5,.5,1]
 normal.pixels.foreach_set(flat_normal.ravel())
 colour.pixels.foreach_set(albedo.ravel())
 orm = np.ones_like(albedo)
@@ -685,7 +691,7 @@ orm[:, 0] = .25+.75*ao
 orm[:, 1] = skin_roughness
 if RIG:
     # Keep skin highlights broad and give woven surfaces a matte response.
-    matte = 1-mask(lambda o: gloss_limit(key(o)[1]))
+    matte = 1-mask(lambda o: .57 if o == face and eye_panel is not None else gloss_limit(key(o)[1]))
     orm[:, 1] = np.maximum(orm[:, 1], matte)
 orm[:, 2] = 0
 packed = image('NPC orm', (1, 1, 0, 1), True)
@@ -771,6 +777,23 @@ def same_keys(objs):
             if n not in have:
                 o.shape_key_add(name=n, from_mix=False).value = 0
 
+
+if eye_panel is not None and os.path.exists('portrait.npz'):
+    eye_panel.shape_key_add(name="Basis", from_mix=False)
+    coords = np.array([v.co[:] for v in eye_panel.data.vertices])
+    for name, target in npc_eyes.poses(coords):
+        shape = eye_panel.shape_key_add(name=name, from_mix=False)
+        shape.data.foreach_set("co", target.astype(np.float32).ravel())
+    for ob in cards:
+        if key(ob) != ('01 Rostro', 'Cejas'):
+            continue
+        uv = np.zeros((len(ob.data.vertices), 2))
+        for loop in ob.data.loops:
+            uv[loop.vertex_index] = ob.data.uv_layers.active.data[loop.index].uv
+        target = npc_eyes.closed_lashes(np.array([v.co[:] for v in ob.data.vertices]), uv, coords)
+        ob.shape_key_add(name="Basis", from_mix=False)
+        shape = ob.shape_key_add(name="blink", from_mix=False)
+        shape.data.foreach_set("co", target.astype(np.float32).ravel())
 
 bodies = []
 for name, objs in groups.items():

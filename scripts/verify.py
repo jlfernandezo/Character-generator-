@@ -160,7 +160,7 @@ def verify(path,cap,demo,items=None,level=None,clips=(),phone_action=None,kit=()
    visor=('cap','visor') in areas                      # los GLB anteriores a la visera propia no la traen
    groups=sum(dict(cap=1+visor,watch=1,phone=1,backpack=5,bag=1,purse=3,jewelry=3)[item] for item in atlas_items)
    slots=groups+('cap' in atlas_items)*(1+visor)       # copa (y visera) de la gorra: dos casilleros cada una
-   expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if groups>3 else 2)
+   expected=(512 if level=='medium' else 256)*(5 if slots>16 else 4 if slots>4 or groups>3 else 2)
    check(width==height==expected,'resolución de atlas incorrecta')
   for name,info in accessories.items():
    check(info['triangles']>20 if level=='high' or name=='camera' else info['triangles']<=80+48*(name=='cap'),'geometría de accesorio '+name)

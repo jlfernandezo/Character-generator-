@@ -44,3 +44,32 @@ Si ya tenías el acabado anterior, vuelve a ejecutar `python3 -B scripts/setup_m
 El generador corta las mallas CC0 en 25 alturas y mide 48 radios por sección. Transfiere la variación de esos radios sobre el cuerpo de cada receta antes de reducir la malla. La polera y el tejido de punto usan las secciones del torso, el cargo usa la pierna y el jeans conserva el largo de la receta con la parte superior del short de mezclilla. El abrigo y el chaleco reflectante conservan patrones propios con pliegues independientes. La bufanda cruza las vueltas por debajo de la mandíbula. Cada tela se hornea en el material del cuerpo.
 
 La gorra de detalle bajo ocupa 122 triángulos, 72 en la copa y 50 en la visera. El forro y el exterior usan las mismas diagonales. El canto cierra el frente y ambos lados. Para comprobarlo, revisa la vista frontal, a 52 grados y de perfil, en especial la unión con la frente y la silueta de los ojos. Compara los archivos terminados en `-npc.glb` con igual resolución de atlas y luz.
+
+### NPC de 8.000 y 14.000 con el mismo rostro
+
+```sh
+python -B scripts/create.py --preset tomas --cap --hair-gray .65 --skin-age 66 \
+  --makehuman --npc --rig sms2 --detail low --finish natural \
+  --triangles 14000 8000 --npc-texture 1024 --skip-previews --out pasajeros
+```
+
+Los niveles se pueden pedir juntos o por separado. Cada nivel ajusta el relieve de la córnea a la piel ya reducida. Los ojos conservan la misma cuadrícula y los labios comparten la curva de cierre. El atlas de la gorra con reloj reserva ambos lados de la visera y de la copa. Para revisar los PNG de estudio omite `--skip-previews`, que evita el coste de esas vistas en lotes.
+
+`--skin-age` admite enteros de 18 a 85. Modula líneas de expresión en la frente y junto al extremo externo del ojo. Es un recurso visual, sin predicción de edad ni cambios automáticos de color, canas o forma de cara. La intensidad alcanza el máximo a los 74 años. El ajuste de `--lid-rest` baja el borde superior del ojo manteniendo el inferior en su sitio. El ajuste frontal y multivista usa la misma abertura al estimar la altura.
+
+En el GLB terminado en `-npc.glb`, anima el peso `blink` de piel y cejas de 0 a 1 y de vuelta a 0. Para la mirada usa `lookLeft` o `lookRight` en piel, volviendo a cero al parpadear. Son deformaciones de la superficie visible del ojo. El rig mantiene los 53 huesos y sale sin clips. La separación en mallas de SMS2 genera más superficies que materiales. Usa el conteo de llamadas de `*-control.json` como estimación por pasada.
+
+### Comprobación reproducible
+
+Desde la raíz, con los recursos instalados y Godot 4.5.1 en PATH, usa un directorio vacío para el proyecto de revisión. Para guardar las imágenes hace falta una pantalla real o virtual y renderizado activo.
+
+```sh
+python -B tools/measure_npc_faces.py .
+blender -b pasajeros/Tomas-8000.blend --python-exit-code 1 -P tools/npc_contacts.py
+mkdir -p revision
+touch revision/project.godot
+godot --path "$PWD/revision" --rendering-method gl_compatibility --audio-driver Dummy \
+  -s "$PWD/tools/npc_faces.gd" -- "$PWD"/pasajeros/*-npc.glb
+```
+
+El primer script mide las superficies previas a la reducción. Para la referencia usa el mismo script con la ruta a un checkout de `4d25d03` con muestras y `--levels 14000`. El segundo muestrea vértices y centroides contra la piel reducida desde delante. Una muestra en el lado incorrecto requiere revisar el modelo. La prueba no cubre todos los puntos interiores de los triángulos ni toda la trayectoria del movimiento. El tercero carga directamente el GLB y guarda frente, 42°, perfil y cuerpo a 3,4 m, además de estados de mirada y cierre si encuentra los morfos. Mantiene constantes las distancias de cámara y las luces. Esta escena de control es independiente del salón de SMS2.

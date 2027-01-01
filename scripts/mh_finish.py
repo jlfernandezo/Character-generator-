@@ -62,6 +62,7 @@ def prepare(folder, recipe, photo):
     # NumPy only inside Blender. Store the masks in the temporary bake directory.
     data = dict(
         tone=tile(recipe["sex"]),
+        maturity=np.clip((recipe.get("skin_age", 32)-24)/50, 0., 1.),
         skin=np.array(list(bytes.fromhex(recipe["skin"]))),
         wool=tile("wool"),
         knit=tile("knit"),
@@ -117,12 +118,12 @@ def facial_surface(x, h, original):
     # Keep a smooth nasion and a round tip even with low-resolution depth tiles.
     bridge = PchipInterpolator(
         [-6.5, -5.1, -4.65, -4.14, -3.55, -3.2, -2.35, -1.15, 0, 1.8],
-        [13.04, 12.76, 12.79, 13.55, 14.19, 14.16, 13.77, 13.16, 12.69, 12.89],
+        [13.04, 12.76, 12.79, 13.55, 14.28, 14.25, 13.81, 13.12, 12.61, 12.89],
     )(np.clip(h, -6.5, 1.8))
     width = 1.10 + 0.26 * np.exp(-(((h + 3.5) / 0.94) ** 2))
     nose = 12.03 + 0.47 * np.exp(-(((h + 4.95) / 1.45) ** 2))
     nose = nose + (bridge - nose) * np.exp(-((x / width) ** 2))
-    nose += 0.87 * np.exp(-(((u - 1.25) / 0.52) ** 2) - ((h + 3.99) / 0.57) ** 2)
+    nose += 0.74 * np.exp(-(((u - 1.28) / 0.55) ** 2) - ((h + 3.99) / 0.57) ** 2)
     nose_mask = smooth((2.48 - u) / 1.18) * smooth((h + 5.62) / 1.06)
     surface += nose_mask * (nose - surface)
     # Blend out the lip relief already provided by separate lip surfaces.
@@ -131,7 +132,14 @@ def facial_surface(x, h, original):
     groove = np.exp(-(((h + 5.36) / 0.56) ** 2))
     ridge = np.exp(-(((u - 0.48) / 0.24) ** 2))
     philtrum = groove * (0.070 * ridge - 0.044 * np.exp(-((x / 0.32) ** 2)))
-    return original + weight * (surface - original) + philtrum
+    # A shallow alar sulcus, canine fossa and zygomatic arch in the same
+    # coordinate frame as the nostrils. Never displace the scalp or ears.
+    def patch(cx, cz, sx, sz):
+        return np.exp(-((u-cx)/sx)**2 - ((h-cz)/sz)**2)
+    planes = (.21*patch(4.6,-2.16,1.68,1.40) - .14*patch(5.1,-5.5,1.4,1.8)
+              - .12*patch(1.83-.21*(h+4),-4.06,.25,.61)
+              - .09*patch(2.33,-4.95,.58,1.04))
+    return original + weight * (surface - original) + philtrum + planes
 
 
 def sculpt(points, smile):
@@ -140,6 +148,12 @@ def sculpt(points, smile):
     h = z - 167
     u = abs(x)
     side = smooth((y - 4) / 4)
+    # Round the mastoid transition behind each ear and soften the gonial
+    # angle without widening the chin or moving the upper cap attachment.
+    mastoid = np.exp(-((u-6.1)/1.55)**2-((h+4.5)/2.35)**2-((y-1.6)/3.4)**2)
+    angle = np.exp(-((u-5.2)/1.65)**2-((h+8.4)/1.6)**2-((y-6)/3.1)**2)
+    points[:, 0] += np.sign(x)*(.17*mastoid - .14*angle)
+    points[:, 2] += .21*angle
     # Move the corners and adjacent tissue together without squeezing the jaw.
     lips = np.exp(-(((h + 6.55) / 1.85) ** 2) - (x / 4.25) ** 4) * side
     cheeks = np.exp(-(((u - 3.9) / 2.0) ** 2) - ((h + 3.6) / 2.3) ** 2) * side
@@ -235,7 +249,10 @@ def fibers(recipe, tiles, path):
         color = rgb * value[:, :, None]
         if key != "lash":
             gray = recipe.get("hair_gray", 0)
-            color += (160 - color) * gray
+            # Cluster grey fibres along their growth direction, preserving roots.
+            strand = np.sin(x*437+2*np.sin(6*y+23*x)) + .45*np.cos(213*x+3*y)
+            mix = np.clip(gray + gray*(1-gray)*strand, 0, 1)
+            color += (np.clip(149 + 22*value, 95, 215)[:,:,None] - color) * mix[:,:,None]
         rgba = np.dstack((color, 255 * a))
         atlas.paste(
             Image.fromarray(np.clip(rgba, 0, 255).astype("uint8")),

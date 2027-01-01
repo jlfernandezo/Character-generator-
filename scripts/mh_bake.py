@@ -65,7 +65,23 @@ def shade(pack, pts, old):
         detail = sample(pack["photo_detail"], *q.T) / 255
         transfer = (rgba[:, :3] - target) * (1 - jaw[:, None]) + detail * jaw[:, None]
         target += transfer * visibility[:, None] * 0.78
-    return np.clip(old + (target - old) * ((0.83 - 0.34 * lip) * alpha)[:, None], 0, 1)
+    # Preserve the local procedural complexion and suppress the neutral
+    # tile's second lip silhouette. A photo keeps its original transfer strength.
+    blend = .83 - .34*lip if "photo" in pack else .67 - .58*lip
+    return np.clip(old + (target - old) * (blend * alpha)[:, None], 0, 1)
+
+
+def expression_lines(pts, maturity):
+    """Soft relief in millimetres relative to eye spacing, never on the scalp."""
+    x, y, z = pts.T
+    u = abs(x)
+    fade = smooth((32-y)/20)
+    fan = np.exp(-((u-52)/7)**2) * smooth((u-45)/6)
+    folds = sum(np.exp(-((z+1+a*(u-44)) / 1.08)**2) for a in (.08, .47, .87))
+    brow = np.exp(-(x/32)**4)
+    furrows = sum(np.exp(-((z-h+.003*x*x+.59*np.sin(x/6+h))/1.20)**2)
+                  for h in (31, 37, 44))
+    return maturity * fade * (fan*folds + .58*brow*furrows)
 
 
 def missing_skin_samples(size, xyz, uv, triangles, covered):
@@ -134,6 +150,9 @@ def finish(pack, size, objects, key, face, eyes, albedo, roughness):
         elif ob == face:
             pts = (p - centers.mean(0)) * scale
             albedo[ids, :3] = shade(pack, pts, albedo[ids, :3])
+            lines = expression_lines(pts, float(pack.get("maturity", .16)))
+            albedo[ids, :3] *= 1 - .105*lines[:,None]
+            roughness[ids] = np.clip(roughness[ids] + .075*lines, .34, .84)
             if size <= 1024:
                 extra, q = missing_skin_samples(size, xyz, uv, tris, ids)
                 # Only touch front skin around the nose and mouth, never lids or scalp.
