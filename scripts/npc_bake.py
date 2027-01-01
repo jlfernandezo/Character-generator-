@@ -322,7 +322,39 @@ def mark_seam(objs):
     return done
 
 
-for ob, (w, normals) in mark_seam(pieces).items():
+def smooth_crossing(surfaces):
+    # Use one normal field on both sides of the crossing. The vertex
+    # densities differ, so give each surface equal influence at the seam.
+    from mathutils.kdtree import KDTree
+    trees = []
+    for ob, (weight, normals) in surfaces.items():
+        if key(ob)[0] not in ('01 Rostro', '04 Cuello'):
+            continue
+        tree = KDTree(len(normals))
+        for i, v in enumerate(ob.data.vertices):
+            tree.insert(ob.matrix_world @ v.co, i)
+        tree.balance()
+        trees.append((tree, normals[:]))
+    radius = .009*height
+    for ob, (weight, normals) in surfaces.items():
+        if key(ob)[0] not in ('01 Rostro', '04 Cuello'):
+            continue
+        for i in np.flatnonzero(weight):
+            point = ob.matrix_world @ ob.data.vertices[int(i)].co
+            field = Vector()
+            for tree, ns in trees:
+                local = Vector()
+                for _, j, dist in tree.find_range(point, radius):
+                    local += ns[j]*(1-(dist/radius)**2)**2
+                field += local.normalized()
+            if field.length > 1.1 and field.dot(normals[i]) > 0:
+                normals[i] = normals[i].lerp(field.normalized(), .8*weight[i]).normalized()
+
+
+crossings = mark_seam(pieces)
+if os.path.exists('portrait.npz'):
+    smooth_crossing(crossings)
+for ob, (w, normals) in crossings.items():
     if os.path.exists('portrait.npz') and key(ob)[0] in ('01 Rostro', '04 Cuello'):
         # Average across geometric neighbours before UV splitting. Limit
         # diffusion to the jaw/neck and avoid crossing folded surfaces.

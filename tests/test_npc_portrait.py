@@ -106,6 +106,25 @@ class NPCPortrait(unittest.TestCase):
             np.testing.assert_array_equal(grey,sample(.65))
             self.assertGreater(grey[:,:,:3].mean(),dark[:,:,:3].mean())
 
+    def test_root_colour_tracks_complexion_without_changing_coverage(self):
+        import tempfile
+        from unittest.mock import patch
+        from PIL import Image
+        import mh_finish
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+                mh_finish, "tile", return_value=np.full((32,32),120.)):
+            def paint(skin):
+                path = Path(folder) / "edge.png"
+                mh_finish.fibers(dict(self.recipe, skin=skin), {"edge": (0.,0.,.1,.1)}, path)
+                with Image.open(path) as im:
+                    return np.asarray(im.crop((0,0,205,205)))
+            a, b = paint("895438"), paint("d69b74")
+            np.testing.assert_array_equal(a[:,:,3], b[:,:,3])
+            np.testing.assert_array_equal(a[90:], b[90:])
+            visible = a[:32,:,3] >= 128
+            self.assertGreater(visible.sum(), 100)
+            self.assertGreater(b[:32,:,:3][visible].mean(), a[:32,:,:3][visible].mean()+5)
+
     def test_age_only_on_face(self):
         p = np.array([[0,0,31], [0,80,31], [0,0,-62], [31,0,0]],float)
         np.testing.assert_array_equal(mh_bake.expression_lines(p, 0), 0.)

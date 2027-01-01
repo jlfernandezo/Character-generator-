@@ -2,7 +2,43 @@
 
 Pruebas de la rama a partir de `4d25d03`. Solo plantillas del generador y muestras CC0, sin fotografías. En las láminas de cuatro ángulos las columnas muestran frente, 42°, perfil y cuerpo a 3,4 m. Todas las capturas cargan los GLB de juego con el mismo estudio en Godot Compatibility, Mesa llvmpipe. En las tres primeras columnas la cámara está a 1,1 m del eje del cuerpo con un campo vertical de 19°. La altura de la cámara se calcula a partir del máximo de la malla y puede variar milímetros con el nivel de detalle. La vista de cuerpo usa 38° y un fondo neutro. No se cargó el salón del simulador.
 
-## Comparación con luz de interior
+## Última revisión de pelo, barba y unión con el cuello
+
+Solo se repitieron dos exportaciones completas en esta revisión. Se usó como referencia inmediata `b53e43c`. Las otras cinco plantillas y las demás láminas de abajo pertenecen a revisiones previas.
+
+En la luz de interior aproximada, a la izquierda aparece la referencia a 1,1 y 3,4 m, a la derecha la nueva exportación con las mismas cámaras y luz. Arriba Ana con recogido, abajo Tomás con gorra y barba.
+
+![Comparación de los GLB a dos distancias](Interior4.jpg)
+
+En cada lámina de estudio la fila superior es la referencia. En la fila intermedia se cambió únicamente el atlas de fibras del GLB anterior, sin modificar su geometría. La última fila es una exportación nueva con todas las correcciones.
+
+![Ana a 14k, semilla 21](Ana-3.jpg)
+
+La textura sola apenas corrige la separación del flequillo. La curva de la sien antes descendía unos 4 cm en 0,11 radianes y la primera fila de tarjetas saltaba el arranque del pelo. La nueva distribución conserva las 24 tarjetas perimetrales, con dos filas cerca de la raíz y más muestras en la sien. En el recogido, el mechón frontal parte de la curva del cuero cabelludo y una segunda tarjeta sustituye los tubos finos que colapsaban al reducir. Se cierra la franja de piel entre el flequillo y el resto del peinado. Aún se nota la masa compacta de la coronilla y hay dientes en el contorno de la frente.
+
+![Tomás a 8k, semilla 170](Tomas-3.jpg)
+
+El corte binario de transparencia igualaba el borde de la barba a distancia. La nueva textura varía la altura de las raíces por grupos y mezcla parte del pigmento de piel en las fibras dispersas. El bigote sigue marcado. La oreja conserva el presupuesto de anillos con una concha más profunda. La unión con el cuello promedia normales de ambas superficies a la misma escala física antes de separar las islas UV. Se mantiene la geometría independiente para la deformación del rig y todavía se percibe el ángulo de la nuca en perfil.
+
+| GLB | Triángulos antes → después | MiB antes → después | Materiales / superficies | Tiempo de exportación |
+|---|---:|---:|---:|---:|
+| Ana, atlas 1.024 | 13.819 → 13.820 | 10,65 → 10,43 | 2 / 5 | 10 min 04 s |
+| Tomás, atlas 512 | 7.680 → 7.681 | 10,49 → 10,27 | 3 / 6 | 7 min 25 s |
+
+Se ejecutaron juntos en cuatro CPU compartidas con Blender 4.3.2 sin interfaz. Los tiempos dependen de la carga y no permiten calcular una aceleración frente a las series anteriores. Se verificaron los 53 huesos, pesos, prendas y morfos en los GLB. En Tomás la gorra con visera conserva 122 triángulos y el reloj 32. Los dos niveles pasaron 3.824 muestras de contacto ocular en total. La siguiente lámina muestra mirada lateral, cierre parcial, cierre completo y mirada contraria.
+
+![Estados oculares en las dos exportaciones nuevas](Expresion3.jpg)
+
+Para reproducir los dos horneados desde la raíz, con las muestras instaladas, se usaron estos comandos.
+
+```sh
+python -B scripts/create.py --preset ana --makehuman --npc --rig sms2 --detail low --finish natural --triangles 14000 --skip-previews --samples 2 --npc-texture 1024 --out pasajeros
+python -B scripts/create.py --preset tomas --cap --hair-gray .65 --skin-age 66 --makehuman --npc --rig sms2 --detail low --finish natural --triangles 8000 --skip-previews --samples 2 --npc-texture 512 --out pasajeros
+```
+
+Usa la [guía de Godot](../../../references/makehuman.md) y añade `--cabin` detrás de `--` para la segunda luz.
+
+## Serie previa con luz de interior
 
 Luz cálida cenital y lateral fría mediante `--cabin`. En las dos primeras láminas, la pareja izquierda muestra la base a 1,1 y 3,4 m y la derecha la segunda revisión a las mismas distancias. Las dos exportaciones de cada pareja usan la misma receta y semilla.
 

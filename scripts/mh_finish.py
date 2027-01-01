@@ -213,7 +213,9 @@ def fibers(recipe, tiles, path):
             bend = x + .006*np.sin(16*x+13*y)+.003*np.sin(31*x-17*y)
             tuft = map_coordinates(hair.normal(size=(rows, w//3)),
                                    [rows*y, bend*w/3], order=1, mode="reflect")
-            body = smooth((y + .026*tuft)*5.2)*smooth((1-y + .031*tuft)*6)
+            clump = map_coordinates(hair.normal(size=(4, 56)), [4*y, bend*56], order=1, mode="reflect")
+            root = y + .043*tuft + .041*clump
+            body = smooth((root+.023)*4.5)*smooth((1-y + .043*tuft)*5)
             body *= smooth((.5-abs(x-.5)+.014*tuft)*13)
             a = body*(.60+.26*grain+.23*tuft+.13*noise)
             value = .78+.51*grain+.31*tuft+.16*noise
@@ -255,6 +257,16 @@ def fibers(recipe, tiles, path):
                 mix *= np.clip(.54 + .30*smooth((1-y)*3) + .25*patch, .2, 1.)
             silver = np.clip(89 + 55*value + 25*jitter, 65, 210)
             color += (silver[:,:,None] - color) * mix[:,:,None]
+        # MASK coverage becomes binary at runtime. Carry partial skin
+        # colour in the sparse roots so mipmaps retain a soft transition.
+        if key in ("beard", "moustache", "edge"):
+            if key == "edge":
+                blend = .55*smooth((.21-y-.028*fiber)/.16)
+            else:
+                blend = .62*smooth((.36-root)/.31)
+                blend += .35*smooth((y-.79)/.21)
+            skin = np.array(list(bytes.fromhex(recipe["skin"])), float)
+            color += (skin*.86-color)*blend[:,:,None]
         rgba = np.dstack((color, 255 * a))
         atlas.paste(
             Image.fromarray(np.clip(rgba, 0, 255).astype("uint8")),
