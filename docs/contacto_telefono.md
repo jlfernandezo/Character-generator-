@@ -86,3 +86,5 @@ python -B tests/check_sms2_dynamic.py /tmp/ines/*-npc.glb /tmp/tomas/*-npc.glb
 ```
 
 Esta prueba recorre 289 poses por nivel en el espacio de la muñeca. Exige separación de la caja, apoyo a menos de 1,5 mm y más de 15 mm de recorrido de la yema junto al cristal. Después de aplicar las capturas hay que repetir las pruebas de Blender y Godot para revisar también el brazo, las transiciones y la piel contra sí misma.
+
+Si una falange de apoyo agota su giro y todavía cruza la caja desmontable, el ajuste proyecta una corrección máxima de 1 mm sobre los planos separadores antes de calcular el gesto del pulgar. Un ajuste incompatible se rechaza.

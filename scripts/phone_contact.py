@@ -57,3 +57,20 @@ def seat(triangles, half, clearance=0.03):
             shift += delta
             slack -= n @ delta
     raise ValueError('Sin espacio para la funda entre los dedos')
+
+
+def reseat(triangles, half):
+    """Bounded local correction along the active separating planes, in mm."""
+    axes, gaps = planes(triangles, half)
+    index = np.arange(len(gaps)), gaps.argmax(axis=1)
+    normals, clearance = axes[index], gaps[index]
+    shift = np.zeros(3)
+    if clearance.min() > 0:
+        return shift
+    for _ in range(12):
+        slack = clearance - normals @ shift
+        i = slack.argmin()
+        if slack[i] >= 0.2 and np.linalg.norm(shift) <= 1:
+            return shift
+        shift += normals[i] * (slack[i] - 0.25)
+    raise ValueError('Sin margen para recolocar el teléfono desmontable')

@@ -7,7 +7,7 @@ from scipy.spatial.transform import Rotation
 from scipy.interpolate import CubicSpline
 
 from mobile_motion import interaction
-from phone_contact import planes
+from phone_contact import planes, reseat
 
 
 def fit_dynamic(c):
@@ -139,6 +139,12 @@ def fit_dynamic(c):
         upper = np.tile(hi, 4)
         initial = np.clip(grip[6:42], lower, upper)
         grip[6:42] = least_squares(separate, initial, bounds=(lower, upper), max_nfev=40, ftol=1e-5).x
+    # The joint solve can pin a proximal phalanx against its angle limit.
+    # Re-seat the case against fixed supporting fingers before fitting
+    # the moving thumb. Keep this correction below one millimetre.
+    stationary = c.faces[(labels[c.faces] < 12).all(axis=1)]
+    shift = reseat(points(grip)[stationary], half)
+    grip[:3] += frame.T @ c.frame @ shift
     ref = points(grip)[tip].mean(0)
     moving = c.faces[(labels[c.faces] >= 12).any(axis=1)]
 

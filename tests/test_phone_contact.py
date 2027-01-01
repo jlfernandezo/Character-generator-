@@ -38,3 +38,18 @@ class ContactTests(unittest.TestCase):
         expected = np.zeros((8, 8), bool)
         expected[3:5, 3:5] = True
         np.testing.assert_array_equal(actual, expected)
+
+
+class DetachableTests(unittest.TestCase):
+    def test_limited_reseat(self):
+        from phone_contact import reseat
+
+        half = np.array([36., 4.8, 75.])
+        finger = np.array([[[0., 4.4, 0.], [2., 4.4, 0.], [0., 4.4, 2.]]])
+        shift = reseat(finger, half)
+        np.testing.assert_allclose(shift, [0., -.65, 0.])
+        np.testing.assert_array_equal(reseat(finger - shift, half), np.zeros(3))
+        with self.assertRaises(ValueError):
+            reseat(np.concatenate([finger, -finger]), half)
+        with self.assertRaises(ValueError):
+            reseat(finger - [0., 1., 0.], half)
