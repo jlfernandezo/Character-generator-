@@ -115,11 +115,38 @@ def textile(material, bottom, top):
 
 def complete_face(size, xyz, uv, triangles, covered, positions, eyes, *layers):
     """Fill subpixel islands from the nearest covered skin in 3D, across UV cuts."""
+    # A long sliver may run parallel to the texel rows without ever
+    # covering a centre. Seed the length, not just its midpoint.
     extra, q = missing_skin_samples(size, xyz, uv, triangles, covered)
+    charts = uv[triangles]*size
+    a, b, c = charts.transpose(1,0,2)
+    ab, ac = b-a, c-a
+    area2 = abs(ab[:,0]*ac[:,1]-ab[:,1]*ac[:,0])
+    widths = np.max(np.linalg.norm(charts-np.roll(charts,1,axis=1), axis=2), axis=1)
+    narrow = (area2 < widths) & (widths > 2)
+    if narrow.any():
+        edges = triangles[narrow]
+        # Interpolate along the longest edge, inset towards the centre.
+        ids = np.linalg.norm(uv[edges]-uv[np.roll(edges,1,axis=1)],axis=2).argmax(1)
+        steps = np.ceil(widths[narrow]).astype(int)
+        index = np.repeat(np.arange(len(edges)), steps)
+        t = (np.arange(len(index)) - (np.cumsum(steps)-steps)[index] + .5)/steps[index]
+        def inset(field):
+            start = field[edges[np.arange(len(edges)),ids]]
+            end = field[edges[np.arange(len(edges)),ids-1]]
+            path = start[index]+t[:,None]*(end-start)[index]
+            return .93*path+.07*field[edges].mean(1)[index]
+        xy = np.clip((inset(uv)*size).astype(int), 0, size-1)
+        points = np.vstack((q, inset(xyz)))
+        extra, first = np.unique(np.r_[extra, xy[:,1]*size+xy[:,0]], return_index=True)
+        missing = ~np.isin(extra, covered)
+        extra, q = extra[missing], points[first[missing]]
     centers = eyes.reshape(2, -1, 3).mean(1)
     span = np.linalg.norm(centers[0] - centers[1])
     x,y,z = ((q-centers.mean(0))/span).T
-    front = (abs(x)<.95) & (y<.46) & (z>-1.55) & (z<1.)
+    # Include the narrow islands under the ear and along the jaw. Their
+    # centres often sit behind the outer canthus after 8k simplification.
+    front = (abs(x)<1.55) & (y<2.35) & (z>-2.3) & (z<1.)
     # Work in small batches to bound memory even with fragmented UVs.
     dest = extra[front]
     q = q[front]

@@ -73,6 +73,21 @@ class NPCPortrait(unittest.TestCase):
         self.assertEqual(roughness[0], 15.)
         np.testing.assert_array_equal(roughness[1:], np.arange(1,16))
 
+    def test_jaw_sliver_between_texel_rows(self):
+        # A triangle 7.4 pixels long and just over half a pixel high.
+        uv = np.array([[8.83, 5.34], [10.07, 4.81], [2.66, 4.81]]) / 16
+        xyz = np.array([[1.2,1.3,-1.3], [1.2,1.4,-1.3], [1.1,1.4,-1.3]])
+        eyes = np.array([[-.5,0,0],[.5,0,0]])
+        layer = np.zeros(256)
+        layer[32] = .75
+        layer[74] = .31
+        ids = mh_bake.complete_face(16, xyz, uv, np.array([[0,1,2]]),
+                                    np.array([32,74]), xyz[:2], eyes, layer)
+        self.assertTrue(set(range(67,74)).issubset(ids))
+        self.assertTrue((layer[67:74] > 0).all())
+        self.assertEqual(layer[74], .31)
+        self.assertEqual(layer[65], 0.)
+
     def test_grey_tufts_preserve_card_coverage(self):
         import tempfile
         from unittest.mock import patch

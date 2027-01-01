@@ -1,6 +1,41 @@
 # Rostros NPC en Godot 4.5.1
 
-Pruebas de la rama a partir de `4d25d03`. Solo plantillas del generador y muestras CC0, sin fotografías. Las columnas muestran frente, 42°, perfil y cuerpo a 3,4 m. Todas las capturas cargan los GLB de juego con el mismo estudio en Godot Compatibility, Mesa llvmpipe. En las tres primeras columnas la cámara está a 1,1 m del eje del cuerpo con un campo vertical de 19°. La altura de la cámara se calcula a partir del máximo de la malla y puede variar milímetros con el nivel de detalle. La vista de cuerpo usa 38° y un fondo neutro. No se cargó el salón del simulador.
+Pruebas de la rama a partir de `4d25d03`. Solo plantillas del generador y muestras CC0, sin fotografías. En las láminas de cuatro ángulos las columnas muestran frente, 42°, perfil y cuerpo a 3,4 m. Todas las capturas cargan los GLB de juego con el mismo estudio en Godot Compatibility, Mesa llvmpipe. En las tres primeras columnas la cámara está a 1,1 m del eje del cuerpo con un campo vertical de 19°. La altura de la cámara se calcula a partir del máximo de la malla y puede variar milímetros con el nivel de detalle. La vista de cuerpo usa 38° y un fondo neutro. No se cargó el salón del simulador.
+
+## Comparación con luz de interior
+
+Luz cálida cenital y lateral fría mediante `--cabin`. En las dos primeras láminas, la pareja izquierda muestra la base a 1,1 y 3,4 m y la derecha la segunda revisión a las mismas distancias. Las dos exportaciones de cada pareja usan la misma receta y semilla.
+
+![Ana, Inés y Mateo](Interior1.jpg)
+![Clara, Darío y Vera](Interior2.jpg)
+
+En la tercera lámina, Ana y Tomás se comparan dentro de la rama a 14k a la izquierda y 8k a la derecha. Tomás lleva gorra y reloj, combinación que falla en la base. [Mirada y parpadeo de Ana a 7.643 triángulos](Ana-2.webp).
+
+![Dos niveles, misma cámara y luz](Interior3.jpg)
+
+## Coste de los GLB de juego
+
+| Plantilla | Triángulos | Materiales | Superficies | MiB |
+|---|---:|---:|---:|---:|
+| Ana | 13.819 / 7.643 | 2 | 5 | 10,65 / 10,30 |
+| Tomás | 13.893 / 7.680 | 3 | 6 | 10,78 / 10,49 |
+| Inés | 13.828 | 2 | 5 | 9,92 |
+| Mateo | 13.945 | 3 | 6 | 10,14 |
+| Clara | 13.849 | 3 | 6 | 11,80 |
+| Darío | 13.831 | 3 | 6 | 10,12 |
+| Vera | 13.969 | 2 | 5 | 10,65 |
+
+Cada GLB conserva 53 huesos, atributos de pesos, ropa, zapatos, pelo y morfos oculares. Las superficies separadas que busca el rig suponen cinco o seis llamadas estimadas por pasada. Sin mediciones de FPS ni de llamadas en el simulador. En Blender 4.3.2 sin interfaz, con cuatro CPU compartidas entre trabajos, la exportación conjunta de Ana llevó 72 min 39 s y la de Tomás 44 min 28 s. Los tiempos incluyen el modelo fuente, reducción y horneado. No son mediciones aisladas de rendimiento. Se usaron `--samples 2 --skip-previews`, atlas de 1.024 salvo Tomás a 512 y las opciones de la [guía](../../../references/makehuman.md).
+
+En los nueve niveles de la segunda serie se probaron en Blender 478 puntos por estado en reposo, cierre y dos miradas. Ninguna de 17.208 muestras quedó al lado incorrecto de la piel. Esto no descarta cruces entre muestras, en transiciones, con la ropa ni en otras poses.
+
+La segunda geometría corresponde a `9e48345`. En las comparativas de interior, Darío y Clara incluyen el ajuste de oclusión de `4970948`. Solo Tomás a 8k en la tercera lámina incluye además la última reparación de islas UV estrechas. Las imágenes documentan iteraciones sucesivas.
+
+## Reparación del atlas
+
+Las primeras dos columnas muestran frente y perfil antes del ajuste y las siguientes dos, después. En Clara se recupera la sombra del cuello junto a la ropa sin proyectar las normales del modelo denso. En Tomás se rellena por proximidad tridimensional toda la longitud de una isla de 7,4 por 0,53 píxeles en el atlas de 512. Desaparece la raya oscura bajo la oreja. Persiste un ángulo visible en la nuca.
+
+![Ajustes de oclusión y de islas UV](Contacto.jpg)
 
 ## Segunda revisión de la geometría y las fibras
 
@@ -14,6 +49,16 @@ En las dos primeras láminas, cada fila corresponde a la base, la primera revisi
 En Tomás, se muestran la primera revisión con la barba regenerada a 14k, la segunda a 14k y la segunda a 8k. En la última se puede apreciar un triángulo oscuro justo bajo la oreja y una transición rígida en la nuca. La gorra y el reloj siguen en el GLB.
 
 ![Tomás con la segunda distribución de triángulos](Tomas-2.jpg)
+
+Ana aparece en la base y en la segunda revisión a 14k y 8k. La resolución de la oreja se conserva mejor, aunque se ven los planos de la mandíbula y los mechones de la sien. A 8k se simplifica también el cuello de la camisa.
+
+![Ana a dos niveles](Ana-2.jpg)
+
+Mateo, Darío y Vera aparecen en la base, la primera revisión y la segunda a 14k. La barba de Mateo aún presenta una línea definida. Con luz frontal, el borde de los labios de Darío y Vera pierde contraste y las sienes se ven rígidas.
+
+![Mateo en tres versiones](Mateo-2.jpg)
+![Darío en tres versiones](Dario-2.jpg)
+![Vera en tres versiones](Vera-2.jpg)
 
 ## Primera serie de referencia
 
@@ -67,13 +112,13 @@ Se midió en el meridiano frontal la diferencia de profundidad entre la punta na
 
 | Plantilla | Semilla | Base | Primera prueba | Segunda revisión |
 |---|---:|---:|---:|---:|
-| Ana | 21 | 0,22625 | 0,29007 | 0.25160 |
-| Mateo | 42 | 0,23126 | 0,29515 | 0.25663 |
-| Tomás | 170 | 0,26751 | 0,33295 | 0.29391 |
-| Inés | 75 | 0,20949 | 0,26966 | 0.23339 |
-| Darío | 183 | 0,26084 | 0,32546 | 0.28692 |
-| Clara | 222 | 0,24054 | 0,30487 | 0.26609 |
-| Vera, aparte, sonrisa 0,5 | 110 | 0,22312 | 0,28288 | 0.24685 |
+| Ana | 21 | 0,22625 | 0,29007 | 0,25160 |
+| Mateo | 42 | 0,23126 | 0,29515 | 0,25663 |
+| Tomás | 170 | 0,26751 | 0,33295 | 0,29391 |
+| Inés | 75 | 0,20949 | 0,26966 | 0,23339 |
+| Darío | 183 | 0,26084 | 0,32546 | 0,28692 |
+| Clara | 222 | 0,24054 | 0,30487 | 0,26609 |
+| Vera, aparte, sonrisa 0,5 | 110 | 0,22312 | 0,28288 | 0,24685 |
 
 Para las seis primeras, la desviación media absoluta bajó de 0,02434 a 0,01755. Aumentó en Tomás y Darío. Vera se contabilizó aparte, con medidas visibles durante el desarrollo. No es una prueba ciega. En las siete recetas los dos niveles compartieron las dimensiones de la abertura, boca y nariz a cinco decimales antes de reducir. El cierre de ambos labios se verificó sobre la misma curva. Después de reducir hay diferencias de silueta.
 
