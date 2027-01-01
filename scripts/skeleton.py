@@ -29,7 +29,7 @@ def skeleton(digits,recipe,face=None,camera=None):
         bone(side+'LowerArm',el,wr,side+'UpperArm')
         bone(side+'Hand',wr,palm,side+'LowerArm')
         for j,name in enumerate(['Index','Middle','Ring','Little','Thumb']):
-            offset=5 if recipe['phone'] and side=='Left' else 0
+            offset=5 if recipe['phone'] and side.lower()==recipe.get('phone_hand','left') else 0
             path=fit_arm(digits[offset+j],recipe)*mirror
             suffix=['Proximal','Intermediate','Distal'] if j!=4 else ['Metacarpal','Proximal','Distal']
             parent=side+'Hand'

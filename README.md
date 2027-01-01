@@ -85,9 +85,11 @@ Calcular los morfos toma unos 80 segundos por nivel. El GLB de 8.000 triángulos
 
 ## Smartphones
 
+Para `--npc --rig sms2`, consulta la [guía de contacto después del mocap](docs/contacto_telefono.md). Incluye la integración de la caja desmontable y la variante con teléfono en el atlas.
+
 ### Animar el uso del teléfono
 
-Con teléfono, la izquierda conserva la forma de agarre y el recorrido del pulgar. Los siete ajustes de forma de la mano se aplican a las manos libres. Para añadir gestos de la derecha, usar `right` y omitir `left` o dejarlo en `rest`. El gesto y el uso del teléfono quedan en clips separados. Si se necesita una pose de ambas manos, generar una variante con `--no-phone`.
+Elige la mano con `--phone-hand left` (por defecto) o `--phone-hand right`. La mano elegida conserva la forma de agarre y el recorrido del pulgar. Los siete ajustes de forma de la mano se aplican a las manos libres. Con el teléfono en la izquierda, para añadir gestos de la derecha, usar `right` y omitir `left` o dejarlo en `rest`. El gesto y el uso del teléfono quedan en clips separados. Si se necesita una pose de ambas manos, generar una variante con `--no-phone`.
 
 ```sh
 python -B scripts/create.py --preset tomas --smartphone pro --phone-action browse --poses examples/Manos/showcase.json --triangles 105000 18000 --out manos-celular
@@ -102,13 +104,13 @@ python -B scripts/create.py --preset ana --bag --smartphone compact --phone-acti
 
 | Acción | Clip en Blender y Godot | Movimiento |
 |---|---|---|
-| `browse` | `Usar_telefono` | Levanta el teléfono, mira la pantalla, desliza el pulgar izquierdo en arco, lo separa del vidrio, toca y vuelve al reposo. |
+| `browse` | `Usar_telefono` | Levanta el teléfono, mira la pantalla, desliza el pulgar en arco, lo separa del vidrio, toca y vuelve al reposo. |
 | `read` | `Leer_telefono` | Lee con una mano. La derecha conserva su posición para llevar una bolsa. |
 | `hold` | Sin clip de uso | Mantiene el agarre inicial. Con `--demo` incluye solo la prueba del esqueleto. |
 
-Al pedir `browse` o `read` se incluye también `Prueba_movimiento` como diagnóstico independiente. La acción se guarda en la receta. Con teléfono y `--demo` se elige `browse` salvo que haya una bolsa en la derecha. En ese caso se usa `read`. Para deslizar mientras se lleva una bolsa, indica `--bag --phone-action browse`. La mano derecha permanece libre durante el gesto. `--no-phone` quita el dispositivo y la acción de una receta.
+Al pedir `browse` o `read` se incluye también `Prueba_movimiento` como diagnóstico independiente. La acción se guarda en la receta. Con teléfono y `--demo` se elige `browse` salvo que haya una bolsa en la derecha. En ese caso se usa `read`. Para deslizar mientras se lleva una bolsa, indica `--bag --phone-action browse`. La mano libre conserva su posición durante el gesto. `--no-phone` quita el dispositivo y la acción de una receta.
 
-El teléfono descansa en diagonal sobre la palma izquierda. El índice apoya el dorso del equipo, el medio y el anular sujetan el borde y el meñique sostiene la base. Solo el pulgar pasa sobre la pantalla. Tras simplificar la malla, el generador calcula el ángulo de contacto a partir de la superficie de la yema. Para actualizar un personaje existente, vuelve a generarlo desde su receta. La pose de reposo de las falanges cambió.
+El teléfono descansa en diagonal sobre la palma. El índice apoya el dorso del equipo, el medio y el anular sujetan el borde y el meñique sostiene la base. Solo el pulgar pasa sobre la pantalla. Tras simplificar la malla, el generador calcula el ángulo de contacto a partir de la superficie de la yema. Para actualizar un personaje existente, vuelve a generarlo desde su receta. La pose de reposo de las falanges cambió.
 
 Cada gesto dura seis segundos a 24 fps, con el fotograma 145 igual al primero para cerrar el ciclo. Las rotaciones se graban en el esqueleto base de 53 huesos. La pantalla es una imagen fija de una conversación. El deslizamiento ocurre entre los fotogramas 65 y 78 y el toque entre el 96 y el 98. El personaje inclina la cabeza y el cuello, sin seguimiento ocular independiente.
 
@@ -116,7 +118,7 @@ Para validar el gesto, conservar la receta junto al archivo y ejecutar `blender 
 
 ### Elegir el equipo
 
-Usa `--smartphone compact`, `standard` o `pro` para seleccionar un equipo de una, dos o tres cámaras. Cada modelo activa el agarre izquierdo. Con `--phone` se elige el estándar. Elige una funda con `--case-color 547369`. Usa `--no-phone` para volver a la mano libre al cambiar una receta.
+Usa `--smartphone compact`, `standard` o `pro` para seleccionar un equipo de una, dos o tres cámaras. Cada modelo activa el agarre de la mano elegida. Con `--phone` se elige el estándar. Elige una funda con `--case-color 547369`. Usa `--no-phone` para volver a la mano libre al cambiar una receta.
 
 ```sh
 python -B scripts/create.py --preset ana --smartphone pro --case-color 90442d --triangles 105000 45000 15000 --out telefonos
@@ -373,7 +375,7 @@ python scripts/create.py --out salida-ana --base examples/Accesorios/Ana-receta.
 | `backpack` | Mochila y tirantes | Torso superior |
 | `purse` | Cartera cruzada | Cadera y correa ponderada al torso |
 | `bag` | Bolsa de compras | Mano derecha |
-| `phone` | Teléfono | Mano izquierda |
+| `phone` | Teléfono | Izquierda por defecto, derecha con `--phone-hand right` |
 | `watch` | Reloj | Antebrazo derecho |
 | `jewelry` | Aros y collar | Cabeza y torso superior |
 | `camera` | Cámara réflex (DSLR) colgada al cuello | Torso superior |
@@ -442,7 +444,7 @@ En el NPC la cinta y el ribete no se modelan: se pintan sobre la tela desde la v
 | Media | 30.000 a 99.999 | Texturas, 512 px por celda | [Ana 45k](examples/Accesorios/Ana-45000.glb) |
 | Baja | 10.000 a 29.999 | Texturas, 256 px por celda | [Ana 15k](examples/Accesorios/Ana-15000.glb) |
 
-`--detail auto` selecciona la representación por cada límite de triángulos. Usar `--detail high`, `--detail medium` o `--detail low` para imponer una en todos los niveles. En media y baja el generador proyecta los accesorios en un atlas RGBA compartido e integrado en el GLB y el archivo de Blender. Los recortes UV se mueven con los huesos y sus triángulos cuentan en el total. En perfil exacto algunos elementos planos, como la bolsa, pueden desaparecer. Para primeros planos laterales elegir alta. La mano izquierda adopta una pose de agarre específica con `--phone`. El teléfono sigue la palma y los dedos de la mano libre se mueven en la prueba. Al reutilizar clips externos, conserva las rotaciones de agarre de las falanges izquierdas o adapta la animación. Para volver a la pose abierta, regenera el personaje con `--no-phone`. No hay simulación dinámica de agarre.
+`--detail auto` selecciona la representación por cada límite de triángulos. Usar `--detail high`, `--detail medium` o `--detail low` para imponer una en todos los niveles. En media y baja el generador proyecta los accesorios en un atlas RGBA compartido e integrado en el GLB y el archivo de Blender. Los recortes UV se mueven con los huesos y sus triángulos cuentan en el total. En perfil exacto algunos elementos planos, como la bolsa, pueden desaparecer. Para primeros planos laterales elegir alta. La mano elegida adopta una pose de agarre específica con `--phone`. El teléfono sigue la palma y los dedos de la mano libre se mueven en la prueba. Al reutilizar clips externos, conserva las rotaciones de agarre de las falanges de esa mano o adapta la animación. Para volver a la pose abierta, regenera el personaje con `--no-phone`. No hay simulación dinámica de agarre.
 
 ## Probar el personaje
 
