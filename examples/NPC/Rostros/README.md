@@ -34,6 +34,18 @@ Arriba la base y abajo la rama. Desaparece la marca clara bajo el ojo en la meji
 
 ![Darío antes y después](Dario.jpg)
 
+## Clara · semilla 222 · atlas de 1.024
+
+Arriba la base y abajo la primera revisión. El cabello cobrizo revela franjas periódicas. Se usa para controlar el cambio de fibras.
+
+![Clara antes y primera revisión](Clara.jpg)
+
+## Vera · semilla 110 · atlas de 1.024
+
+Plantilla reservada con sonrisa 0,5 en ambos casos. Arriba la base y abajo la primera revisión. La iluminación lateral marca el pómulo y el doble contorno de la boca en esta iteración.
+
+![Vera antes y primera revisión](Vera.jpg)
+
 ## Mediciones previas a la reducción
 
 Se midió en el meridiano frontal la diferencia de profundidad entre la punta nasal y la altura de los ojos, dividida por la distancia entre los centros de los paneles. Como control del orden de magnitud se usó la columna central de `depth.jpg` de MakeHuman, con 0,025 cm por nivel y una separación nominal de 6,4 cm. Da 0,26172. El mapa también participa en la generación, así que esta comparación no es una validación independiente ni un criterio de atractivo o de realismo. La forma de la nariz, el tono o el sexo no determinan un objetivo individual.
